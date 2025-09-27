@@ -3,4 +3,5 @@
 .env
 configs/*.json
 !configs/*.example.json
-
+logs
+reference

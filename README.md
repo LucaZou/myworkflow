@@ -23,12 +23,16 @@ The sample MCP configuration in `configs/mcp-config.example.json` follows the la
 [`mcp-use`](https://github.com/mcp-use/mcp-use) documentation. Copy it to the path
 referenced by `MYWORKFLOW_MCP_CONFIG` and customise the servers you need.
 
+Additional usage notes are documented in `docs/使用指南.md`, while developer-facing
+guidance lives in `docs/开发指南.md`.
+
 ## Key Features
 
 - Modern CLI powered by Typer
 - Task registry with Pydantic validation and LangGraph workflows
 - Natural language intent parsing via DeepSeek (OpenAI-compatible) or rule-based fallback
 - Optional MCP tool execution using `mcp-use`
+- Reusable Git and filesystem tasks for composing custom automations
 - File system event automation via `watchdog`
 
 ## Example Usage
@@ -38,6 +42,7 @@ uv run myworkflow task list
 uv run myworkflow task run echo -p text="Hello"
 uv run myworkflow interpret "Run echo with text hello" --execute
 uv run myworkflow workflow run echo shell --parameters workflow.json
+uv run myworkflow workflow git-log --output logs/git.log
 uv run myworkflow events watch --path .
 ```
 

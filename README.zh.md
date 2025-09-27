@@ -29,6 +29,7 @@ MYWORKFLOW_MCP_CONFIG=./configs/mcp-config.json
 - 任务注册中心：借助 Pydantic 校验输入，LangGraph 负责工作流编排
 - 自然语言入口：默认接入 DeepSeek（兼容 OpenAI 协议），并提供规则匹配回退
 - MCP 集成：通过 `mcp-use` 客户端执行外部工具
+- 通用 Git 与文件操作任务，便于快速组合自动化流程
 - 事件监听：结合 `watchdog` 监控文件系统事件并触发任务
 
 ## 使用示例
@@ -55,6 +56,12 @@ uv run myworkflow interpret "执行 echo 输出你好" --execute --auto-confirm
 
 ```bash
 uv run myworkflow workflow run echo shell --parameters workflow.json
+```
+
+导出 Git 提交记录：
+
+```bash
+uv run myworkflow workflow git-log --output logs/git.log
 ```
 
 `workflow.json` 示例：

@@ -4,7 +4,7 @@ import json
 import logging
 import time
 from pathlib import Path
-from typing import Dict, List
+from typing import Dict, List, Optional
 
 import typer
 from pydantic import ValidationError
@@ -14,6 +14,7 @@ from ..bootstrap import Bootstrapper, bootstrap
 from ..core.task_spec import TaskExecutionResult
 from ..core.workflow import WorkflowStep
 from ..events.listener import EventListener, EventSpec
+from ..workflows import build_git_log_workflow
 
 
 app = typer.Typer(help="Integrated workflow CLI")
@@ -173,6 +174,27 @@ def run_workflow(
             typer.secho(f"Failed to parse parameters file: {exc}", fg=typer.colors.RED)
             raise typer.Exit(code=5) from exc
     result = bs.run_workflow(steps, entry=tasks[0], parameters=parameters)
+    typer.echo(json.dumps(result, indent=2, default=str, ensure_ascii=False))
+
+
+@app_workflow.command("git-log")
+def workflow_git_log(
+    output: Path = typer.Option(..., help="Target file to write git log into"),
+    arg: List[str] = typer.Option([], "--arg", "-a", help="Additional git log arguments"),
+    cwd: Optional[Path] = typer.Option(None, help="Repository path; defaults to current directory"),
+    append: bool = typer.Option(False, help="Append to the target file instead of overwriting"),
+) -> None:
+    """Dump git log output into the specified file using reusable tasks."""
+
+    bs = get_bootstrapper()
+    steps, parameters = build_git_log_workflow(
+        output_path=output,
+        git_args=arg or None,
+        cwd=cwd,
+    )
+    if append:
+        parameters["write_file"]["append"] = True
+    result = bs.run_workflow(steps, entry="git_command", parameters=parameters)
     typer.echo(json.dumps(result, indent=2, default=str, ensure_ascii=False))
 
 

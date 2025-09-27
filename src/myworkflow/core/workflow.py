@@ -62,7 +62,6 @@ class WorkflowOrchestrator:
             graph.add_node(step_name, self._make_node(step.task_name))
 
         graph.set_entry_point(definition.entry_step)
-        graph.add_edge(START, definition.entry_step)
 
         for source, destination in definition.edges():
             graph.add_edge(source, destination)
@@ -99,8 +98,10 @@ class WorkflowOrchestrator:
             context = state["context"]
             raw_params = state.get("parameters", {}).get(task_name, {})
             result = task_spec(context, **raw_params)
-            results = dict(state.get("results", {}))
+            existing_results = state.get("results") or {}
+            results = dict(existing_results)
             results[task_name] = result
+            context.cache[task_name] = result
             return {
                 "context": context,
                 "parameters": state.get("parameters", {}),
