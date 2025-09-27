@@ -17,11 +17,16 @@ MYWORKFLOW_LLM_API_KEY=sk-...
 MYWORKFLOW_LLM_MODEL=deepseek-chat
 MYWORKFLOW_LLM_BASE_URL=https://api.deepseek.com/v1
 MYWORKFLOW_MCP_CONFIG=./configs/mcp-config.json
+MYWORKFLOW_CONFIG_FILE=./configs/app_config.json
 ```
 
 项目提供了 `configs/mcp-config.example.json` 作为示例，格式符合
 [`mcp-use`](https://github.com/mcp-use/mcp-use) 最新文档。复制并根据实际
 需要调整 MCP 服务器信息。
+
+如需为工作流预设默认参数（如 git 日志输出路径），可复制
+`configs/app_config.example.json` 并在 `.env` 中通过 `MYWORKFLOW_CONFIG_FILE`
+指向该文件，CLI 命令会自动读取配置。
 
 ### 通过 pipx 全局安装
 

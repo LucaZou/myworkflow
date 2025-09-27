@@ -11,6 +11,7 @@ def build_git_log_workflow(
     *,
     git_args: Optional[List[str]] = None,
     cwd: Optional[Path] = None,
+    append: bool = False,
 ) -> Tuple[Dict[str, WorkflowStep], Dict[str, Dict[str, object]]]:
     """Create workflow definition & parameters to dump git log into a file."""
 
@@ -30,7 +31,7 @@ def build_git_log_workflow(
         "path": str(output_path),
         "content_from_task": "git_command",
         "content_key": "stdout",
-        "append": False,
+        "append": append,
         "ensure_parent": True,
     }
 

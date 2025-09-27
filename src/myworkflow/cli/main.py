@@ -14,6 +14,8 @@ from ..bootstrap import Bootstrapper, bootstrap
 from ..core.task_spec import TaskExecutionResult
 from ..core.workflow import WorkflowStep
 from ..events.listener import EventListener, EventSpec
+import shlex
+
 from ..workflows import build_git_log_workflow
 
 
@@ -179,21 +181,64 @@ def run_workflow(
 
 @app_workflow.command("git-log")
 def workflow_git_log(
-    output: Path = typer.Option(..., help="Target file to write git log into"),
+    output: Optional[Path] = typer.Option(None, help="Target file to write git log into"),
     arg: List[str] = typer.Option([], "--arg", "-a", help="Additional git log arguments"),
-    cwd: Optional[Path] = typer.Option(None, help="Repository path; defaults to current directory"),
-    append: bool = typer.Option(False, help="Append to the target file instead of overwriting"),
+    cwd: Optional[Path] = typer.Option(None, help="Repository path (defaults to config or current dir)"),
+    append: Optional[bool] = typer.Option(None, "--append/--no-append", help="Append to the target file instead of overwriting"),
 ) -> None:
     """Dump git log output into the specified file using reusable tasks."""
 
     bs = get_bootstrapper()
+
+    config = bs.settings.app_config.get("workflows", {}).get("git_log", {})
+
+    config_output = config.get("output_path")
+    final_output: Optional[Path] = output or (Path(config_output).expanduser() if config_output else None)
+    if final_output is None:
+        typer.secho("未指定输出文件，请使用 --output 或在配置文件中设置 workflows.git_log.output_path。", fg=typer.colors.RED)
+        raise typer.Exit(code=1)
+
+    final_args: Optional[List[str]] = None
+    if arg:
+        final_args = arg
+    else:
+        config_args = config.get("git_args")
+        if isinstance(config_args, list):
+            final_args = [str(item) for item in config_args]
+        elif isinstance(config_args, str):
+            try:
+                final_args = shlex.split(config_args)
+            except ValueError:
+                final_args = config_args.split()
+
+    if not final_args:
+        final_args = ["log", "--oneline"]
+
+    final_cwd: Optional[Path]
+    if cwd:
+        final_cwd = cwd
+    else:
+        config_cwd = config.get("cwd")
+        if isinstance(config_cwd, str) and config_cwd:
+            final_cwd = Path(config_cwd).expanduser()
+        else:
+            final_cwd = None
+
+    if append is not None:
+        final_append = append
+    else:
+        config_append = config.get("append", False)
+        if isinstance(config_append, str):
+            final_append = config_append.lower() in {"1", "true", "yes", "on"}
+        else:
+            final_append = bool(config_append)
+
     steps, parameters = build_git_log_workflow(
-        output_path=output,
-        git_args=arg or None,
-        cwd=cwd,
+        output_path=final_output,
+        git_args=final_args,
+        cwd=final_cwd,
+        append=final_append,
     )
-    if append:
-        parameters["write_file"]["append"] = True
     result = bs.run_workflow(steps, entry="git_command", parameters=parameters)
     typer.echo(json.dumps(result, indent=2, default=str, ensure_ascii=False))
 

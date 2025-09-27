@@ -17,11 +17,16 @@ MYWORKFLOW_LLM_API_KEY=sk-...
 MYWORKFLOW_LLM_MODEL=deepseek-chat
 MYWORKFLOW_LLM_BASE_URL=https://api.deepseek.com/v1
 MYWORKFLOW_MCP_CONFIG=./configs/mcp-config.json
+MYWORKFLOW_CONFIG_FILE=./configs/app_config.json
 ```
 
 The sample MCP configuration in `configs/mcp-config.example.json` follows the latest
 [`mcp-use`](https://github.com/mcp-use/mcp-use) documentation. Copy it to the path
 referenced by `MYWORKFLOW_MCP_CONFIG` and customise the servers you need.
+
+For workflow defaults (e.g., git log output path), copy `configs/app_config.example.json`
+to `configs/app_config.json` (or your own location) and point `MYWORKFLOW_CONFIG_FILE`
+to it. CLI commands read these defaults automatically.
 
 Additional usage notes are documented in `docs/使用指南.md`, while developer-facing
 guidance lives in `docs/开发指南.md`.

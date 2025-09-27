@@ -1,0 +1,10 @@
+{
+  "workflows": {
+    "git_log": {
+      "output_path": "logs/git.log",
+      "git_args": ["log", "--oneline"],
+      "append": false,
+      "cwd": "."
+    }
+  }
+}
