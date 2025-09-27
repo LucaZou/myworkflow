@@ -44,6 +44,12 @@ mw            # launches interactive shell (global)
 mw task list  # standard Typer subcommands remain available
 ```
 
+Interactive shell tips:
+
+- Prefix commands with `/` to run CLI subcommands, e.g., `/task list`, `/workflow git-log`
+- Enter natural language directly (e.g., `执行 echo 输出你好`) to trigger the interpret workflow with auto-execute
+- Hit `/` alone to display available slash commands
+
 ## Key Features
 
 - Modern CLI powered by Typer

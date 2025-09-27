@@ -7,11 +7,29 @@ import click
 from click.exceptions import ClickException
 from rich.console import Console
 from rich.prompt import Prompt
+from rich.table import Table
 from typer.main import get_command
 
 from .main import app
 
 console = Console()
+
+
+SLASH_COMMANDS = [
+    ("/help", "Show available slash commands"),
+    ("/task", "Run task subcommands, e.g., /task list"),
+    ("/workflow", "Run workflow subcommands, e.g., /workflow git-log"),
+    ("/events", "Run events subcommands"),
+    ("/interpret", "Invoke interpret command manually"),
+    ("/exit", "Exit the interactive shell"),
+]
+
+
+def _render_slash_help() -> None:
+    table = Table(show_header=False, box=None)
+    for name, desc in SLASH_COMMANDS:
+        table.add_row(click.style(name, fg="cyan", bold=True), desc)
+    console.print(table)
 
 
 def run_interactive() -> None:
@@ -52,8 +70,40 @@ def run_interactive() -> None:
             console.print(f"[red]解析指令失败：{exc}[/red]")
             continue
 
+        if command_str.startswith("/"):
+            slash_body = command_str[1:]
+            if not slash_body:
+                _render_slash_help()
+                continue
+            if slash_body == "help":
+                _render_slash_help()
+                continue
+            if slash_body in {"exit", "quit"}:
+                console.print("再见 👋")
+                break
+            try:
+                slash_args = shlex.split(slash_body)
+            except ValueError as exc:
+                console.print(f"[red]解析指令失败：{exc}[/red]")
+                continue
+            try:
+                click_command.main(args=slash_args, prog_name="mw", standalone_mode=False)
+            except ClickException as exc:
+                exc.show()
+            except SystemExit as exc:
+                if exc.code not in (0, None):
+                    console.print(f"[red]命令以状态码 {exc.code} 退出[/red]")
+            except Exception as exc:  # noqa: BLE001
+                console.print(f"[red]错误：{exc}[/red]")
+            continue
+
+        # Treat as natural language instruction
         try:
-            click_command.main(args=args, prog_name="mw", standalone_mode=False)
+            click_command.main(
+                args=["interpret", command_str, "--execute", "--auto-confirm"],
+                prog_name="mw",
+                standalone_mode=False,
+            )
         except ClickException as exc:
             exc.show()
         except SystemExit as exc:
