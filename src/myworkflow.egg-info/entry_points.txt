@@ -1,0 +1,2 @@
+[console_scripts]
+myworkflow = myworkflow.cli.main:app

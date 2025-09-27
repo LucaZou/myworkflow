@@ -1,0 +1,29 @@
+[project]
+name = "myworkflow"
+version = "0.1.0"
+description = "Integrated workflow CLI for daily tasks with Typer, LangGraph, and MCP tooling"
+authors = [{ name = "Luca" }]
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+  "typer[all]~=0.12",
+  "pydantic~=2.6",
+  "httpx~=0.27",
+  "langgraph~=0.0.52",
+  "watchdog~=4.0",
+  "loguru~=0.7",
+  "mcp-use"
+]
+
+[project.scripts]
+myworkflow = "myworkflow.cli.main:app"
+
+[tool.uv]
+package = true
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"

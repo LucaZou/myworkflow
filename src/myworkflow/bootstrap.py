@@ -1,0 +1,113 @@
+from __future__ import annotations
+
+import logging
+from dataclasses import dataclass
+from typing import Dict, Iterable, Optional
+
+from .core.config import Settings
+from .core.logging import configure_logging
+from .core.registry import TaskRegistry, global_task_registry
+from .core.task_spec import TaskContext
+from .core.workflow import WorkflowDefinition, WorkflowOrchestrator, WorkflowStep
+from .integrations.llm import BaseLLMClient, IntentPrediction, build_llm_client
+from .integrations.mcp import MCPIntegrationError, MCPToolRunner
+
+# Ensure built-in tasks are registered early
+from .core import tasks  # noqa: F401
+
+
+@dataclass(slots=True)
+class Bootstrapper:
+    """Builds and wires core components for the CLI application.
+
+    负责装配 CLI 应用需要的核心组件，包括任务注册、工作流编排、
+    LLM 与 MCP 集成等，确保运行环境准备就绪。
+    """
+
+    settings: Settings
+    registry: TaskRegistry
+    orchestrator: WorkflowOrchestrator
+    llm_client: BaseLLMClient
+    mcp_runner: Optional[MCPToolRunner]
+
+    @classmethod
+    def create(cls, settings: Optional[Settings] = None) -> "Bootstrapper":
+        settings = settings or Settings.from_env()
+        configure_logging()
+        logger = logging.getLogger("myworkflow.bootstrap")
+
+        registry = global_task_registry
+        orchestrator = WorkflowOrchestrator(registry)
+        llm_client = build_llm_client(
+            api_key=settings.openai_api_key,
+            model=settings.openai_model,
+            logger=logger,
+        )
+        try:
+            mcp_runner = MCPToolRunner(logger=logger)
+        except MCPIntegrationError:
+            mcp_runner = None
+            logger.debug("MCP integration not configured")
+
+        return cls(
+            settings=settings,
+            registry=registry,
+            orchestrator=orchestrator,
+            llm_client=llm_client,
+            mcp_runner=mcp_runner,
+        )
+
+    def build_context(self) -> TaskContext:
+        """Create a task context pre-populated with integrations.
+
+        构建任务执行上下文，注入日志记录器以及 LLM / MCP 客户端。
+        """
+
+        context = TaskContext(logger=logging.getLogger("myworkflow.tasks"))
+        context.llm_client = self.llm_client
+        context.mcp_client = self.mcp_runner
+        return context
+
+    def interpret_intent(self, instruction: str) -> IntentPrediction:
+        """Delegate natural-language instructions to the LLM client.
+
+        将自然语言指令交给 LLM 客户端解析，并返回意图预测。
+        """
+
+        return self.llm_client.predict_intent(instruction, self.registry.tasks())
+
+    def run_workflow(
+        self,
+        steps: Dict[str, WorkflowStep],
+        *,
+        entry: str,
+        parameters: Optional[Dict[str, Dict[str, object]]] = None,
+    ) -> Dict[str, object]:
+        """Execute an ad-hoc workflow assembled from steps.
+
+        按照给定步骤执行一次临时工作流，返回聚合的任务结果。
+        """
+
+        definition = WorkflowDefinition(
+            name="ad-hoc",
+            entry_step=entry,
+            steps=steps,
+        )
+        result_state = self.orchestrator.run(
+            definition,
+            context=self.build_context(),
+            parameters=parameters,
+        )
+        return {
+            "results": result_state.get("results", {}),
+            "last_result": result_state.get("last_result"),
+        }
+
+
+def bootstrap(settings: Optional[Settings] = None) -> Bootstrapper:
+    """Bootstrap helper function providing default wiring.
+
+    提供默认的启动入口，便于从 CLI 或脚本快速获得装配好的实例。
+    """
+
+    return Bootstrapper.create(settings)
