@@ -6,14 +6,28 @@
 
 ```bash
 uv sync
+cp .env.example .env  # 填写实际配置
 uv run myworkflow --help
 ```
+
+按照 `.env.example` 填写 `.env` 文件（若未提供 API Key 将自动回退规则解析），例如：
+
+```env
+MYWORKFLOW_LLM_API_KEY=sk-...
+MYWORKFLOW_LLM_MODEL=deepseek-chat
+MYWORKFLOW_LLM_BASE_URL=https://api.deepseek.com/v1
+MYWORKFLOW_MCP_CONFIG=./configs/mcp-config.json
+```
+
+项目提供了 `configs/mcp-config.example.json` 作为示例，格式符合
+[`mcp-use`](https://github.com/mcp-use/mcp-use) 最新文档。复制并根据实际
+需要调整 MCP 服务器信息。
 
 ## 核心能力
 
 - 现代 CLI：基于 Typer，自动生成帮助、类型提示与补全
 - 任务注册中心：借助 Pydantic 校验输入，LangGraph 负责工作流编排
-- 自然语言入口：支持 OpenAI Chat Completions，也提供规则匹配回退
+- 自然语言入口：默认接入 DeepSeek（兼容 OpenAI 协议），并提供规则匹配回退
 - MCP 集成：通过 `mcp-use` 客户端执行外部工具
 - 事件监听：结合 `watchdog` 监控文件系统事件并触发任务
 
@@ -58,12 +72,6 @@ uv run myworkflow workflow run echo shell --parameters workflow.json
 uv run myworkflow events watch --path .
 ```
 
-## 环境配置
-
-```bash
-export OPENAI_API_KEY="sk-..."
-export MYWORKFLOW_OPENAI_MODEL="gpt-4o-mini"
-```
-
-如需启用 MCP 工具，请参考 `mcp-use` 官方文档配置运行环境。
-
+所有运行时配置均来源于 `.env`，如需启用 MCP 工具，请确保 `.env` 中的
+`MYWORKFLOW_MCP_CONFIG` 指向有效的 JSON 配置文件，并根据官方文档启动
+对应的 MCP 服务器。

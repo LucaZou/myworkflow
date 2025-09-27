@@ -1,2 +1,6 @@
 .venv
 *.pyc
+.env
+configs/*.json
+!configs/*.example.json
+

@@ -65,20 +65,30 @@ class RuleBasedLLMClient(BaseLLMClient):
         return IntentPrediction(task_name=None, parameters={}, confidence=0.0, raw_text=text)
 
 
-class OpenAILLMClient(BaseLLMClient):
-    """Minimal OpenAI Chat Completions client for intent parsing.
+class OpenAICompatibleLLMClient(BaseLLMClient):
+    """Minimal client for OpenAI-compatible chat completions APIs (e.g. DeepSeek).
 
-    使用 OpenAI Chat Completions API 完成意图解析。
+    兼容 OpenAI 风格的 Chat Completions 接口，支持配置 base_url 调用 DeepSeek 等服务。
     """
 
-    api_url = "https://api.openai.com/v1/chat/completions"
-
-    def __init__(self, api_key: str, model: str, logger: Optional[logging.Logger] = None) -> None:
+    def __init__(
+        self,
+        api_key: str,
+        model: str,
+        *,
+        base_url: str = "https://api.openai.com/v1",
+        supports_response_format: bool = True,
+        logger: Optional[logging.Logger] = None,
+    ) -> None:
         if not api_key:
-            raise ValueError("OpenAI api_key must be supplied")
+            raise ValueError("LLM api_key must be supplied")
+        if not base_url:
+            raise ValueError("LLM base_url must be supplied")
         super().__init__(logger)
         self.api_key = api_key
         self.model = model
+        self.base_url = base_url.rstrip("/")
+        self.supports_response_format = supports_response_format
 
     def predict_intent(self, text: str, tasks: Iterable[TaskSpec]) -> IntentPrediction:
         task_schema = [
@@ -101,15 +111,17 @@ class OpenAILLMClient(BaseLLMClient):
         )
         payload = {
             "model": self.model,
-            "response_format": {"type": "json_object"},
             "messages": [
                 {"role": "system", "content": system_prompt},
                 {"role": "user", "content": user_prompt},
             ],
+            "temperature": 0.0,
         }
+        if self.supports_response_format:
+            payload["response_format"] = {"type": "json_object"}
         try:
             response = httpx.post(
-                self.api_url,
+                f"{self.base_url}/chat/completions",
                 headers={
                     "Authorization": f"Bearer {self.api_key}",
                     "Content-Type": "application/json",
@@ -118,8 +130,12 @@ class OpenAILLMClient(BaseLLMClient):
                 timeout=30.0,
             )
             response.raise_for_status()
+        except httpx.HTTPStatusError as exc:
+            self.logger.warning("LLM request failed with status %s: %s", exc.response.status_code, exc.response.text)
+            return IntentPrediction(task_name=None, parameters={}, confidence=0.0, raw_text=str(exc))
         except httpx.HTTPError as exc:
-            raise LLMIntegrationError(f"failed to call OpenAI API: {exc}") from exc
+            self.logger.warning("LLM request failed: %s", exc)
+            return IntentPrediction(task_name=None, parameters={}, confidence=0.0, raw_text=str(exc))
 
         data = response.json()
         try:
@@ -127,7 +143,7 @@ class OpenAILLMClient(BaseLLMClient):
             structured = json.loads(content)
         except Exception as exc:  # noqa: BLE001 - structured parsing can fail for multiple reasons
             self.logger.exception("Failed to parse LLM response: %s", data)
-            raise LLMIntegrationError("unable to parse LLM response") from exc
+            return IntentPrediction(task_name=None, parameters={}, confidence=0.0, raw_text=str(data))
 
         prediction = IntentPrediction(
             task_name=structured.get("task_name"),
@@ -142,13 +158,23 @@ def build_llm_client(
     *,
     api_key: Optional[str],
     model: str,
+    base_url: str,
     logger: Optional[logging.Logger] = None,
 ) -> BaseLLMClient:
     """Factory that returns an appropriate LLM client.
 
-    根据是否提供 API Key 自动选择 OpenAI 客户端或规则回退逻辑。
+    根据是否提供 API Key 自动选择 OpenAI 兼容客户端或规则回退逻辑。
     """
 
     if api_key:
-        return OpenAILLMClient(api_key=api_key, model=model, logger=logger)
+        supports_response_format = "openai.com" in base_url
+        if "deepseek" in base_url:
+            supports_response_format = False
+        return OpenAICompatibleLLMClient(
+            api_key=api_key,
+            model=model,
+            base_url=base_url,
+            supports_response_format=supports_response_format,
+            logger=logger,
+        )
     return RuleBasedLLMClient(logger=logger)

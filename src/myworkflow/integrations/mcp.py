@@ -1,8 +1,10 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any, Dict, Iterable, Optional
 
 from ..core.task_spec import TaskExecutionResult, TaskParameters, TaskSpec
@@ -43,7 +45,10 @@ class MCPToolRunner:
     def __init__(
         self,
         *,
-        profile: Optional[str] = None,
+        config_path: Path | None = None,
+        config: Dict[str, Any] | None = None,
+        sandbox: bool | None = None,
+        sandbox_options: Optional[Dict[str, Any]] = None,
         logger: Optional[logging.Logger] = None,
     ) -> None:
         if MCPClient is None:
@@ -51,8 +56,68 @@ class MCPToolRunner:
                 "mcp-use is not installed. Install the optional dependency to enable MCP tooling."
             )
         self.logger = logger or logging.getLogger("myworkflow.mcp")
-        self.profile = profile
-        self._client = MCPClient(profile=profile)  # type: ignore[call-arg]
+        self._client = self._build_client(
+            config_path=config_path,
+            config=config,
+            sandbox=sandbox,
+            sandbox_options=sandbox_options,
+        )
+
+    def _build_client(
+        self,
+        *,
+        config_path: Path | None,
+        config: Dict[str, Any] | None,
+        sandbox: bool | None,
+        sandbox_options: Optional[Dict[str, Any]],
+    ):
+        """Instantiate MCP client using latest documented patterns.
+
+        兼容文档推荐的 from_config_file / from_dict / 直接构造方式，优先
+        使用配置文件或字典，确保工具注册信息完整。
+        """
+
+        if config_path and config:
+            raise MCPIntegrationError("Provide either config_path or config, not both")
+
+        if config_path:
+            path = Path(config_path)
+            if not path.exists():
+                raise MCPIntegrationError(f"MCP config file not found: {path}")
+            if hasattr(MCPClient, "from_config_file"):
+                try:
+                    return MCPClient.from_config_file(str(path))  # type: ignore[attr-defined]
+                except Exception as exc:  # noqa: BLE001 - propagate with context
+                    raise MCPIntegrationError(f"failed to load MCP config from file: {exc}") from exc
+            try:
+                config_data = json.loads(path.read_text())
+            except json.JSONDecodeError as exc:
+                raise MCPIntegrationError(f"invalid MCP config JSON: {exc}") from exc
+            return self._build_client(
+                config_path=None,
+                config=config_data,
+                sandbox=sandbox,
+                sandbox_options=sandbox_options,
+            )
+
+        if not config:
+            raise MCPIntegrationError(
+                "MCP configuration is missing. Provide MYWORKFLOW_MCP_CONFIG in your .env file or pass config explicitly."
+            )
+
+        if hasattr(MCPClient, "from_dict"):
+            try:
+                return MCPClient.from_dict(config)  # type: ignore[attr-defined]
+            except Exception as exc:  # noqa: BLE001
+                raise MCPIntegrationError(f"failed to create MCP client from config: {exc}") from exc
+
+        try:
+            return MCPClient(config=config, sandbox=sandbox, sandbox_options=sandbox_options)  # type: ignore[call-arg]
+        except TypeError:
+            try:
+                return MCPClient(config=config)  # type: ignore[call-arg]
+            except Exception as exc:  # noqa: BLE001
+                raise MCPIntegrationError(f"failed to instantiate MCP client: {exc}") from exc
 
     async def _ensure_connected(self) -> None:
         if hasattr(self._client, "connect"):

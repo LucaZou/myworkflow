@@ -10,7 +10,7 @@ from .core.registry import TaskRegistry, global_task_registry
 from .core.task_spec import TaskContext
 from .core.workflow import WorkflowDefinition, WorkflowOrchestrator, WorkflowStep
 from .integrations.llm import BaseLLMClient, IntentPrediction, build_llm_client
-from .integrations.mcp import MCPIntegrationError, MCPToolRunner
+from .integrations.mcp import MCPIntegrationError, MCPTask, MCPToolRunner
 
 # Ensure built-in tasks are registered early
 from .core import tasks  # noqa: F401
@@ -39,15 +39,27 @@ class Bootstrapper:
         registry = global_task_registry
         orchestrator = WorkflowOrchestrator(registry)
         llm_client = build_llm_client(
-            api_key=settings.openai_api_key,
-            model=settings.openai_model,
+            api_key=settings.llm_api_key,
+            model=settings.llm_model,
+            base_url=settings.llm_base_url,
             logger=logger,
         )
         try:
-            mcp_runner = MCPToolRunner(logger=logger)
-        except MCPIntegrationError:
+            if settings.mcp_config_path:
+                mcp_runner = MCPToolRunner(
+                    logger=logger,
+                    config_path=settings.mcp_config_path,
+                )
+                try:
+                    registry.register(MCPTask(mcp_runner))
+                except ValueError:
+                    logger.debug("MCP task already registered")
+            else:
+                mcp_runner = None
+                logger.debug("MCP integration disabled: no config path provided")
+        except MCPIntegrationError as exc:
             mcp_runner = None
-            logger.debug("MCP integration not configured")
+            logger.warning("MCP integration not available: %s", exc)
 
         return cls(
             settings=settings,
