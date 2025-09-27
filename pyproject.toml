@@ -18,6 +18,7 @@ dependencies = [
 
 [project.scripts]
 myworkflow = "myworkflow.cli.main:app"
+mw = "myworkflow.cli.entry:main"
 
 [tool.uv]
 package = true

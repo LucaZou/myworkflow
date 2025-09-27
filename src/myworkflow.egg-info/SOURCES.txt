@@ -9,6 +9,8 @@ src/myworkflow.egg-info/entry_points.txt
 src/myworkflow.egg-info/requires.txt
 src/myworkflow.egg-info/top_level.txt
 src/myworkflow/cli/__init__.py
+src/myworkflow/cli/entry.py
+src/myworkflow/cli/interactive.py
 src/myworkflow/cli/main.py
 src/myworkflow/core/__init__.py
 src/myworkflow/core/config.py
@@ -18,8 +20,12 @@ src/myworkflow/core/task_spec.py
 src/myworkflow/core/workflow.py
 src/myworkflow/core/tasks/__init__.py
 src/myworkflow/core/tasks/common.py
+src/myworkflow/core/tasks/file_ops.py
+src/myworkflow/core/tasks/git_ops.py
 src/myworkflow/events/__init__.py
 src/myworkflow/events/listener.py
 src/myworkflow/integrations/__init__.py
 src/myworkflow/integrations/llm.py
 src/myworkflow/integrations/mcp.py
+src/myworkflow/workflows/__init__.py
+src/myworkflow/workflows/git.py

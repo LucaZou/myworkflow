@@ -7,7 +7,7 @@
 ```bash
 uv sync
 cp .env.example .env  # 填写实际配置
-uv run myworkflow --help
+uv run myworkflow --help  # 可通过 `uv run mw` 或 `.venv/bin/mw` 使用交互模式
 ```
 
 按照 `.env.example` 填写 `.env` 文件（若未提供 API Key 将自动回退规则解析），例如：
@@ -22,6 +22,19 @@ MYWORKFLOW_MCP_CONFIG=./configs/mcp-config.json
 项目提供了 `configs/mcp-config.example.json` 作为示例，格式符合
 [`mcp-use`](https://github.com/mcp-use/mcp-use) 最新文档。复制并根据实际
 需要调整 MCP 服务器信息。
+
+### 通过 pipx 全局安装
+
+```bash
+pipx install --include-deps .
+```
+
+完成 pipx 安装后即可全局使用：
+
+```bash
+mw             # 进入交互式命令行
+mw task list   # 也可继续使用 Typer 子命令
+```
 
 ## 核心能力
 

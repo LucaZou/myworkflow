@@ -11,7 +11,7 @@ Requires-Dist: httpx~=0.27
 Requires-Dist: langgraph~=0.0.52
 Requires-Dist: watchdog~=4.0
 Requires-Dist: loguru~=0.7
-Requires-Dist: mcp-use>=0.4
+Requires-Dist: mcp-use
 Requires-Dist: python-dotenv~=1.0
 
 # MyWorkflow CLI
@@ -23,10 +23,10 @@ A Typer-based workflow command-line tool that orchestrates daily automations, in
 ```bash
 uv sync
 cp .env.example .env  # update the values inside
-uv run myworkflow --help
+uv run myworkflow --help  # or simply run `mw` for interactive mode
 ```
 
-Populate `.env` with your credentials and configuration. Example entries:
+Populate `.env` with your credentials and configuration. Example entries (all optional—without an API key the CLI falls back to rule-based intent parsing):
 
 ```env
 MYWORKFLOW_LLM_API_KEY=sk-...
@@ -39,12 +39,29 @@ The sample MCP configuration in `configs/mcp-config.example.json` follows the la
 [`mcp-use`](https://github.com/mcp-use/mcp-use) documentation. Copy it to the path
 referenced by `MYWORKFLOW_MCP_CONFIG` and customise the servers you need.
 
+Additional usage notes are documented in `docs/使用指南.md`, while developer-facing
+guidance lives in `docs/开发指南.md`.
+
+### Global installation with pipx
+
+```bash
+pipx install --include-deps .
+```
+
+After installation, use the short command:
+
+```bash
+mw            # launches interactive shell
+mw task list  # standard Typer subcommands remain available
+```
+
 ## Key Features
 
 - Modern CLI powered by Typer
 - Task registry with Pydantic validation and LangGraph workflows
 - Natural language intent parsing via DeepSeek (OpenAI-compatible) or rule-based fallback
 - Optional MCP tool execution using `mcp-use`
+- Reusable Git and filesystem tasks for composing custom automations
 - File system event automation via `watchdog`
 
 ## Example Usage
@@ -54,6 +71,7 @@ uv run myworkflow task list
 uv run myworkflow task run echo -p text="Hello"
 uv run myworkflow interpret "Run echo with text hello" --execute
 uv run myworkflow workflow run echo shell --parameters workflow.json
+uv run myworkflow workflow git-log --output logs/git.log
 uv run myworkflow events watch --path .
 ```
 

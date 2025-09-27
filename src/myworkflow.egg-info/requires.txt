@@ -4,5 +4,5 @@ httpx~=0.27
 langgraph~=0.0.52
 watchdog~=4.0
 loguru~=0.7
-mcp-use>=0.4
+mcp-use
 python-dotenv~=1.0

@@ -7,10 +7,10 @@ A Typer-based workflow command-line tool that orchestrates daily automations, in
 ```bash
 uv sync
 cp .env.example .env  # update the values inside
-uv run myworkflow --help
+uv run myworkflow --help  # use `uv run mw` or `.venv/bin/mw` inside the project
 ```
 
-Populate `.env` with your credentials and configuration. Example entries (all optional—without an API key the CLI falls back to rule-based intent parsing):
+To have a global `mw` command, install via `pipx` (see below). Populate `.env` with your credentials and configuration. Example entries (all optional—without an API key the CLI falls back to rule-based intent parsing):
 
 ```env
 MYWORKFLOW_LLM_API_KEY=sk-...
@@ -25,6 +25,19 @@ referenced by `MYWORKFLOW_MCP_CONFIG` and customise the servers you need.
 
 Additional usage notes are documented in `docs/使用指南.md`, while developer-facing
 guidance lives in `docs/开发指南.md`.
+
+### Global installation with pipx
+
+```bash
+pipx install --include-deps .
+```
+
+After installation, use the short command:
+
+```bash
+mw            # launches interactive shell (global)
+mw task list  # standard Typer subcommands remain available
+```
 
 ## Key Features
 
