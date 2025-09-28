@@ -1,3 +1,0 @@
-[console_scripts]
-mw = myworkflow.cli.entry:main
-myworkflow = myworkflow.cli.main:app
