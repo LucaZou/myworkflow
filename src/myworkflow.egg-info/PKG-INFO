@@ -14,6 +14,8 @@ Requires-Dist: watchdog~=4.0
 Requires-Dist: loguru~=0.7
 Requires-Dist: mcp-use
 Requires-Dist: python-dotenv~=1.0
+Requires-Dist: rich~=13.7
+Requires-Dist: prompt-toolkit~=3.0
 Dynamic: license-file
 
 # MyWorkflow CLI

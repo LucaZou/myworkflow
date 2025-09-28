@@ -32,8 +32,18 @@ def _render_slash_help() -> None:
     console.print(table)
 
 
-def run_interactive() -> None:
+def run_interactive(enhanced: bool = False) -> None:
     """Launch a lightweight interactive shell for MyWorkflow."""
+
+    # 如果启用增强模式，调用增强版本
+    if enhanced:
+        try:
+            from .enhanced_interactive import run_enhanced_interactive
+            run_enhanced_interactive()
+            return
+        except ImportError as e:
+            console.print(f"[yellow]增强模式依赖未安装，使用标准模式: {e}[/yellow]")
+            console.print("[dim]请确保已安装: rich, prompt-toolkit[/dim]")
 
     click_command = get_command(app)
 
@@ -110,4 +120,4 @@ def run_interactive() -> None:
             if exc.code not in (0, None):
                 console.print(f"[red]命令以状态码 {exc.code} 退出[/red]")
         except Exception as exc:  # noqa: BLE001
-            console.print(f"[red]错误：{exc}[/red]")
+                console.print(f"[red]错误：{exc}[/red]")

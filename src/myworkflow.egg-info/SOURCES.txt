@@ -10,6 +10,7 @@ src/myworkflow.egg-info/entry_points.txt
 src/myworkflow.egg-info/requires.txt
 src/myworkflow.egg-info/top_level.txt
 src/myworkflow/cli/__init__.py
+src/myworkflow/cli/enhanced_interactive.py
 src/myworkflow/cli/entry.py
 src/myworkflow/cli/interactive.py
 src/myworkflow/cli/main.py
