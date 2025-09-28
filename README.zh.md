@@ -43,13 +43,19 @@ mw task list   # 也可继续使用 Typer 子命令
 
 交互模式提示：
 
+- **增强版命令选择器**：输入 `/` 进入交互式命令选择器
+  - 使用 ↑↓ 方向键在可用命令间导航
+  - 按 `Tab` 填入选中的命令（不立即执行）
+  - 按 `Enter` 执行填充的命令
+  - 按 `Esc` 取消命令选择
 - 使用 `/` 前缀执行 CLI 子命令，例如 `/task list`、`/workflow git-log`
 - 直接输入自然语言（如 `执行 echo 输出你好`）会自动调用 interpret 并执行
-- 单独输入 `/` 可查看可用命令列表
+- 单独输入 `/` 可查看带交互选择的可用命令列表
 
 ## 核心能力
 
 - 现代 CLI：基于 Typer，自动生成帮助、类型提示与补全
+- **增强版交互式命令行**：精美界面，支持交互式命令选择
 - 任务注册中心：借助 Pydantic 校验输入，LangGraph 负责工作流编排
 - 自然语言入口：默认接入 DeepSeek（兼容 OpenAI 协议），并提供规则匹配回退
 - MCP 集成：通过 `mcp-use` 客户端执行外部工具
@@ -57,6 +63,8 @@ mw task list   # 也可继续使用 Typer 子命令
 - 事件监听：结合 `watchdog` 监控文件系统事件并触发任务
 
 ## 使用示例
+
+### 基础命令
 
 列出所有任务：
 
@@ -101,6 +109,36 @@ uv run myworkflow workflow git-log --output logs/git.log
 
 ```bash
 uv run myworkflow events watch --path .
+```
+
+### 增强版交互式命令行
+
+启动交互式命令行：
+
+```bash
+uv run mw
+# 或直接
+mw
+```
+
+**交互式命令选择器：**
+1. 输入 `/` 进入命令选择器
+2. 使用 ↑↓ 方向键在命令间导航
+3. 按 `Tab` 填入选中的命令（不立即执行）
+4. 根据需要添加参数
+5. 按 `Enter` 执行
+
+**交互示例：**
+```
+╭─[MyWorkflow]
+╰─➤ /                    # 进入命令选择器
+# 命令选择器打开，显示分类的命令
+# 使用 ↑↓ 导航，Tab 选择
+╭─[MyWorkflow]
+╰─➤ /task run            # 命令已填入，等待参数
+╭─[MyWorkflow]
+╰─➤ /task run echo -p text="你好，世界"
+# 按 Enter 执行
 ```
 
 所有运行时配置均来源于 `.env`，如需启用 MCP 工具，请确保 `.env` 中的
