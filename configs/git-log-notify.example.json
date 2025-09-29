@@ -1,0 +1,22 @@
+{
+  "git_command": {
+    "args": ["log", "--oneline", "-10"],
+    "cwd": ".",
+    "check": true
+  },
+  "write_file": {
+    "path": "/tmp/git-log.txt",
+    "content_from_task": "git_command",
+    "content_key": "stdout",
+    "append": false,
+    "ensure_parent": true
+  },
+  "desktop_notification": {
+    "title": "Git Log 完成",
+    "message": "Git 日志已保存到 /tmp/git-log.txt",
+    "timeout": 5000,
+    "urgency": "normal",
+    "content_from_task": "git_command",
+    "content_key": "stdout"
+  }
+}

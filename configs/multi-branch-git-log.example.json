@@ -1,0 +1,14 @@
+{
+  "multi_branch_git_log": {
+    "author": "LucaZou",
+    "output_directory": "./git-logs-output",
+    "remote_name": "origin",
+    "format": "oneline",
+    "include_stats": true
+  },
+  "desktop_notification": {
+    "title": "Git 日志导出完成",
+    "message": "多分支 Git 日志已成功导出到 ./git-logs-output 目录",
+    "urgency": "normal"
+  }
+}
