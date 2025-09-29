@@ -385,3 +385,180 @@ def service_mgmt_task(context: TaskContext, params: ServiceManagementParameters)
             message=f"Service management failed: {str(e)}",
             data={"error": str(e)},
         )
+
+
+class DesktopNotificationParameters(TaskParameters):
+    """Parameters for desktop notifications."""
+    
+    title: str = Field(..., description="通知标题")
+    message: str = Field(..., description="通知内容")
+    icon: Optional[str] = Field(default=None, description="图标路径")
+    timeout: int = Field(default=5000, description="显示时长(毫秒)")
+    urgency: str = Field(default="normal", description="紧急程度: low, normal, critical")
+    content_from_task: Optional[str] = Field(default=None, description="从前序任务获取内容")
+    content_key: str = Field(default="data", description="提取内容的键")
+
+
+def _is_wsl() -> bool:
+    """检测是否运行在 WSL 环境中"""
+    try:
+        with open('/proc/version', 'r') as f:
+            version_info = f.read().lower()
+            return 'microsoft' in version_info or 'wsl' in version_info
+    except (FileNotFoundError, PermissionError):
+        return False
+
+
+def _send_windows_notification(title: str, message: str, timeout: int = 5000) -> subprocess.CompletedProcess:
+    """通过 PowerShell 发送 Windows 桌面通知"""
+    # 转换超时时间从毫秒到秒
+    timeout_seconds = max(1, timeout // 1000)
+    
+    # PowerShell 脚本来发送 Windows 通知
+    ps_script = f"""
+Add-Type -AssemblyName System.Windows.Forms
+Add-Type -AssemblyName System.Drawing
+
+$notify = New-Object System.Windows.Forms.NotifyIcon
+$notify.Icon = [System.Drawing.SystemIcons]::Information
+$notify.BalloonTipTitle = "{title}"
+$notify.BalloonTipText = "{message}"
+$notify.BalloonTipIcon = "Info"
+$notify.Visible = $true
+$notify.ShowBalloonTip({timeout_seconds * 1000})
+Start-Sleep -Seconds {timeout_seconds}
+$notify.Dispose()
+"""
+    
+    # 执行 PowerShell 命令
+    cmd = ["powershell.exe", "-Command", ps_script]
+    return subprocess.run(cmd, capture_output=True, text=True, timeout=30.0)
+
+
+@global_task_registry.task(
+    name="desktop_notification",
+    description="Send desktop notification using system notification service (supports WSL)",
+    parameters_model=DesktopNotificationParameters,
+)
+def desktop_notification_task(context: TaskContext, params: DesktopNotificationParameters) -> TaskExecutionResult:
+    """Send desktop notification using appropriate method for the current environment."""
+    
+    try:
+        message = params.message
+        
+        # 从前序任务获取内容
+        if params.content_from_task:
+            task_results = context.metadata.get("task_results", {})
+            if params.content_from_task in task_results:
+                task_result = task_results[params.content_from_task]
+                if hasattr(task_result, 'data') and isinstance(task_result.data, dict):
+                    content = task_result.data.get(params.content_key, "")
+                    if content:
+                        message = f"{params.message}\n{content}"
+                        context.logger.info("Enhanced notification message with content from task %s", params.content_from_task)
+        
+        context.logger.info("Sending desktop notification: %s", params.title)
+        
+        # 检测环境并选择合适的通知方式
+        if _is_wsl():
+            context.logger.info("Detected WSL environment, using Windows PowerShell notification")
+            try:
+                result = _send_windows_notification(params.title, message, params.timeout)
+                
+                if result.returncode == 0:
+                    context.logger.info("Windows desktop notification sent successfully")
+                    return TaskExecutionResult(
+                        success=True,
+                        data={
+                            "title": params.title,
+                            "message": message,
+                            "method": "windows_powershell",
+                            "environment": "wsl"
+                        }
+                    )
+                else:
+                    error_msg = f"PowerShell notification failed with exit code {result.returncode}"
+                    if result.stderr:
+                        error_msg += f": {result.stderr.strip()}"
+                    
+                    context.logger.error("Windows notification failed: %s", error_msg)
+                    return TaskExecutionResult(
+                        success=False,
+                        message=error_msg
+                    )
+                    
+            except FileNotFoundError:
+                error_msg = "powershell.exe not found. Please ensure PowerShell is available in WSL."
+                context.logger.error(error_msg)
+                return TaskExecutionResult(success=False, message=error_msg)
+        
+        else:
+            # 原有的 Linux notify-send 逻辑
+            context.logger.info("Using Linux notify-send")
+            
+            # 构建 notify-send 命令
+            cmd = ["notify-send"]
+            
+            # 添加选项
+            if params.timeout > 0:
+                cmd.extend(["--expire-time", str(params.timeout)])
+            
+            if params.urgency in ["low", "normal", "critical"]:
+                cmd.extend(["--urgency", params.urgency])
+            
+            if params.icon:
+                icon_path = Path(params.icon).expanduser()
+                if icon_path.exists():
+                    cmd.extend(["--icon", str(icon_path)])
+            
+            # 添加标题和消息
+            cmd.extend([params.title, message])
+            
+            # 执行通知命令
+            result = subprocess.run(
+                cmd,
+                capture_output=True,
+                text=True,
+                timeout=10.0
+            )
+            
+            if result.returncode == 0:
+                context.logger.info("Linux desktop notification sent successfully")
+                return TaskExecutionResult(
+                    success=True,
+                    data={
+                        "title": params.title,
+                        "message": message,
+                        "method": "notify-send",
+                        "environment": "linux",
+                        "command": " ".join(cmd)
+                    }
+                )
+            else:
+                error_msg = f"notify-send failed with exit code {result.returncode}"
+                if result.stderr:
+                    error_msg += f": {result.stderr.strip()}"
+                
+                context.logger.error("Desktop notification failed: %s", error_msg)
+                return TaskExecutionResult(
+                    success=False,
+                    message=error_msg
+                )
+            
+    except subprocess.TimeoutExpired:
+        error_msg = "Desktop notification timed out"
+        context.logger.error(error_msg)
+        return TaskExecutionResult(success=False, message=error_msg)
+        
+    except FileNotFoundError as e:
+        if _is_wsl():
+            error_msg = "powershell.exe not found in WSL environment"
+        else:
+            error_msg = "notify-send command not found. Please install libnotify-bin package."
+        context.logger.error(error_msg)
+        return TaskExecutionResult(success=False, message=error_msg)
+        
+    except Exception as e:
+        error_msg = f"Unexpected error sending desktop notification: {e}"
+        context.logger.error(error_msg)
+        return TaskExecutionResult(success=False, message=error_msg)

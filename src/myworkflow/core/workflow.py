@@ -97,11 +97,18 @@ class WorkflowOrchestrator:
         def node(state: WorkflowState) -> WorkflowState:
             context = state["context"]
             raw_params = state.get("parameters", {}).get(task_name, {})
-            result = task_spec(context, **raw_params)
+            
+            # 将之前的任务结果存储到 context.metadata 中，供后续任务使用
             existing_results = state.get("results") or {}
+            if not hasattr(context, 'metadata'):
+                context.metadata = {}
+            context.metadata["task_results"] = existing_results
+            
+            result = task_spec(context, **raw_params)
             results = dict(existing_results)
             results[task_name] = result
             context.cache[task_name] = result
+            
             return {
                 "context": context,
                 "parameters": state.get("parameters", {}),
