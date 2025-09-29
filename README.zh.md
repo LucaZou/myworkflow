@@ -2,6 +2,14 @@
 
 一个基于 Typer 的现代化工作台 CLI，整合日常自动化流程，支持 LLM 意图解析、LangGraph 工作流调度、MCP 工具调用以及事件驱动触发。
 
+## 📚 文档导航
+
+- [架构设计](docs/architecture.md) - 系统架构和模块设计
+- [核心概念](docs/concepts.md) - 任务与工作流概念及开发指南
+- [使用指南](docs/user-guide.md) - 用户配置和使用说明
+- [开发指南](docs/developer-guide.md) - 开发和定制指南
+- [功能演示](docs/FEATURE_DEMO.md) - 交互式CLI功能展示
+
 ## 快速开始
 
 ```bash

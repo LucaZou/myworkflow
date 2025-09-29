@@ -1,0 +1,630 @@
+# 开发者指南
+
+本文档面向开发者，覆盖二次开发常见场景：环境准备、编写通用/定制任务、构建工作流，以及接入 LLM 与 MCP。
+
+## 🛠️ 开发环境准备
+
+### 系统要求
+- Python 3.12+
+- uv 包管理器
+- Git
+
+### 环境搭建
+
+1. **克隆项目**：
+   ```bash
+   git clone https://github.com/your-org/myworkflow.git
+   cd myworkflow
+   ```
+
+2. **安装依赖**：
+   ```bash
+   uv sync
+   ```
+
+3. **配置开发环境**：
+   ```bash
+   cp .env.example .env
+   # 根据需要填写配置
+   ```
+
+4. **验证安装**：
+   ```bash
+   uv run myworkflow --help
+   ```
+
+### 开发工具
+
+推荐的开发工具配置：
+
+```bash
+# 代码格式化
+uv run ruff format .
+
+# 代码检查
+uv run ruff check .
+
+# 类型检查
+uv run mypy src/
+
+# 运行测试
+uv run pytest
+```
+
+## 📝 编写自定义任务
+
+### 任务基础结构
+
+所有任务都基于 `TaskSpec` 抽象类，使用装饰器注册到全局注册表：
+
+```python
+from myworkflow.core.task_spec import TaskParameters, TaskExecutionResult, TaskContext
+from myworkflow.core.registry import global_task_registry
+from pydantic import Field
+from pathlib import Path
+
+class MyTaskParameters(TaskParameters):
+    input_text: str = Field(description="输入文本")
+    repeat_count: int = Field(default=1, description="重复次数")
+    output_file: Path | None = Field(default=None, description="输出文件路径")
+
+@global_task_registry.task(
+    name="my_custom_task",
+    description="自定义任务示例",
+    parameters_model=MyTaskParameters,
+)
+def my_custom_task(context: TaskContext, params: MyTaskParameters) -> TaskExecutionResult:
+    \"\"\"自定义任务实现\"\"\"
+    result_text = params.input_text * params.repeat_count
+    
+    # 可选：写入文件
+    if params.output_file:
+        params.output_file.write_text(result_text)
+    
+    return TaskExecutionResult(
+        success=True,
+        data={
+            "result": result_text,
+            "length": len(result_text)
+        },
+        message=f"成功处理文本，重复 {params.repeat_count} 次"
+    )
+```
+
+### 任务开发最佳实践
+
+#### 1. 参数模型设计
+
+```python
+class AdvancedTaskParameters(TaskParameters):
+    # 必需参数
+    source_path: Path = Field(description="源文件路径")
+    
+    # 可选参数带默认值
+    target_path: Path | None = Field(default=None, description="目标路径")
+    
+    # 枚举类型
+    mode: Literal["copy", "move", "link"] = Field(default="copy", description="操作模式")
+    
+    # 复杂验证
+    batch_size: int = Field(default=100, ge=1, le=1000, description="批处理大小")
+    
+    # 自定义验证器
+    @field_validator('source_path')
+    @classmethod
+    def validate_source_exists(cls, v: Path) -> Path:
+        if not v.exists():
+            raise ValueError(f"源路径不存在: {v}")
+        return v
+```
+
+#### 2. 错误处理
+
+```python
+@global_task_registry.task(
+    name="robust_task",
+    description="健壮的任务示例",
+    parameters_model=RobustTaskParameters,
+)
+def robust_task(context: TaskContext, params: RobustTaskParameters) -> TaskExecutionResult:
+    try:
+        # 主要逻辑
+        result = perform_operation(params)
+        
+        return TaskExecutionResult(
+            success=True,
+            data=result,
+            message="操作成功完成"
+        )
+    
+    except FileNotFoundError as e:
+        return TaskExecutionResult(
+            success=False,
+            error=f"文件未找到: {e}",
+            message="请检查文件路径是否正确"
+        )
+    
+    except PermissionError as e:
+        return TaskExecutionResult(
+            success=False,
+            error=f"权限不足: {e}",
+            message="请检查文件权限"
+        )
+    
+    except Exception as e:
+        # 记录详细错误信息
+        context.logger.exception("任务执行失败")
+        return TaskExecutionResult(
+            success=False,
+            error=str(e),
+            message="任务执行过程中发生未知错误"
+        )
+```
+
+#### 3. 上下文使用
+
+```python
+def context_aware_task(context: TaskContext, params: TaskParameters) -> TaskExecutionResult:
+    # 访问配置
+    config = context.config
+    
+    # 使用日志
+    context.logger.info("开始执行任务")
+    
+    # 缓存数据（在工作流中传递状态）
+    context.cache["previous_result"] = "some_value"
+    
+    # 访问之前的结果
+    if "previous_step_data" in context.cache:
+        previous_data = context.cache["previous_step_data"]
+    
+    # 使用集成服务
+    if context.llm_client:
+        intent = context.llm_client.predict_intent("用户输入", [])
+    
+    return TaskExecutionResult(success=True, data={"status": "completed"})
+```
+
+### 任务注册和发现
+
+#### 自动注册
+
+在模块的 `__init__.py` 中导入任务以确保注册：
+
+```python
+# src/myworkflow/tasks/custom/__init__.py
+from .my_tasks import my_custom_task, another_task
+
+__all__ = ["my_custom_task", "another_task"]
+```
+
+#### 动态发现
+
+```python
+# 列出所有已注册的任务
+from myworkflow.core.registry import global_task_registry
+
+for task_name in global_task_registry.list_tasks():
+    task_spec = global_task_registry.get_task(task_name)
+    print(f"{task_name}: {task_spec.description}")
+```
+
+## 🔄 构建工作流
+
+### 工作流定义
+
+工作流使用 JSON 格式定义，支持 DAG 结构：
+
+```json
+{
+  "name": "data_processing_workflow",
+  "description": "数据处理工作流",
+  "entry_step": "validate_input",
+  "steps": {
+    "validate_input": {
+      "task_name": "validate_file",
+      "parameters": {
+        "path": "data/input.csv"
+      },
+      "next_steps": ["process_data"]
+    },
+    "process_data": {
+      "task_name": "transform_data",
+      "next_steps": ["save_result", "generate_report"]
+    },
+    "save_result": {
+      "task_name": "write_file",
+      "parameters": {
+        "path": "data/output.csv"
+      },
+      "next_steps": []
+    },
+    "generate_report": {
+      "task_name": "create_report",
+      "next_steps": []
+    }
+  }
+}
+```
+
+### 程序化构建工作流
+
+```python
+from myworkflow.core.workflow import WorkflowBuilder, WorkflowDefinition
+
+def build_custom_workflow() -> WorkflowDefinition:
+    \"\"\"构建自定义工作流\"\"\"
+    builder = WorkflowBuilder("custom_workflow")
+    
+    # 添加步骤
+    builder.add_step(
+        task_name="read_config",
+        step_name="load_config",
+        parameters={"path": "config.json"}
+    )
+    
+    builder.add_step(
+        task_name="process_data",
+        step_name="transform",
+        next_steps=["save_result"]
+    )
+    
+    builder.add_step(
+        task_name="write_file",
+        step_name="save_result"
+    )
+    
+    # 连接步骤
+    builder.connect("load_config", "transform")
+    
+    return builder.build()
+
+# 注册工作流
+def register_custom_workflow():
+    workflow_def = build_custom_workflow()
+    # 在 CLI 中注册或保存为 JSON 文件
+```
+
+### 条件执行和分支
+
+```python
+def build_conditional_workflow() -> WorkflowDefinition:
+    \"\"\"构建带条件的工作流\"\"\"
+    builder = WorkflowBuilder("conditional_workflow")
+    
+    # 条件检查步骤
+    builder.add_step(
+        task_name="check_condition",
+        step_name="condition_check"
+    )
+    
+    # 分支A
+    builder.add_step(
+        task_name="branch_a_task",
+        step_name="branch_a",
+        condition=lambda context: context.cache.get("condition_result") == "A"
+    )
+    
+    # 分支B
+    builder.add_step(
+        task_name="branch_b_task",
+        step_name="branch_b",
+        condition=lambda context: context.cache.get("condition_result") == "B"
+    )
+    
+    # 连接
+    builder.connect("condition_check", "branch_a")
+    builder.connect("condition_check", "branch_b")
+    
+    return builder.build()
+```
+
+## 🤖 LLM 集成开发
+
+### 自定义 LLM 客户端
+
+```python
+from myworkflow.integrations.llm import BaseLLMClient, IntentPrediction
+import httpx
+
+class CustomLLMClient(BaseLLMClient):
+    \"\"\"自定义 LLM 客户端实现\"\"\"
+    
+    def __init__(self, api_key: str, base_url: str, model: str):
+        self.api_key = api_key
+        self.base_url = base_url
+        self.model = model
+        self.client = httpx.Client()
+    
+    def predict_intent(self, text: str, available_tasks: list) -> IntentPrediction:
+        \"\"\"预测用户意图\"\"\"
+        # 构建提示词
+        prompt = self._build_prompt(text, available_tasks)
+        
+        # 调用 LLM API
+        response = self._call_api(prompt)
+        
+        # 解析响应
+        return self._parse_response(response)
+    
+    def _build_prompt(self, text: str, tasks: list) -> str:
+        task_list = "\\n".join([f"- {task.name}: {task.description}" for task in tasks])
+        return f\"\"\"
+        用户输入: {text}
+        
+        可用任务:
+        {task_list}
+        
+        请分析用户意图并返回最匹配的任务名称和参数。
+        \"\"\"
+    
+    def _call_api(self, prompt: str) -> dict:
+        response = self.client.post(
+            f"{self.base_url}/chat/completions",
+            headers={"Authorization": f"Bearer {self.api_key}"},
+            json={
+                "model": self.model,
+                "messages": [{"role": "user", "content": prompt}],
+                "temperature": 0.1
+            }
+        )
+        return response.json()
+    
+    def _parse_response(self, response: dict) -> IntentPrediction:
+        # 解析 LLM 响应，提取任务名称和参数
+        content = response["choices"][0]["message"]["content"]
+        # 实现解析逻辑...
+        return IntentPrediction(
+            task_name="extracted_task",
+            parameters={"param": "value"},
+            confidence=0.9
+        )
+```
+
+### 意图解析增强
+
+```python
+from myworkflow.integrations.llm import RuleBasedLLMClient
+
+class EnhancedLLMClient(RuleBasedLLMClient):
+    \"\"\"增强的 LLM 客户端，结合规则和 AI\"\"\"
+    
+    def predict_intent(self, text: str, available_tasks: list) -> IntentPrediction:
+        # 首先尝试规则匹配
+        rule_result = super().predict_intent(text, available_tasks)
+        
+        if rule_result.confidence > 0.8:
+            return rule_result
+        
+        # 规则匹配置信度低，使用 LLM
+        return self._llm_predict(text, available_tasks)
+    
+    def _llm_predict(self, text: str, tasks: list) -> IntentPrediction:
+        # LLM 预测逻辑
+        pass
+```
+
+## 🔧 MCP 工具集成
+
+### MCP 服务器配置
+
+在 `configs/mcp-config.json` 中配置 MCP 服务器：
+
+```json
+{
+  "mcpServers": {
+    "filesystem": {
+      "command": "npx",
+      "args": ["-y", "@modelcontextprotocol/server-filesystem", "/allowed/path"]
+    },
+    "database": {
+      "command": "python",
+      "args": ["-m", "mcp_server_database", "--connection-string", "sqlite:///data.db"]
+    },
+    "custom_tools": {
+      "command": "./scripts/custom_mcp_server.py",
+      "args": ["--config", "custom_config.json"]
+    }
+  }
+}
+```
+
+### 在任务中使用 MCP 工具
+
+```python
+@global_task_registry.task(
+    name="mcp_enhanced_task",
+    description="使用 MCP 工具的任务",
+    parameters_model=MCPTaskParameters,
+)
+def mcp_enhanced_task(context: TaskContext, params: MCPTaskParameters) -> TaskExecutionResult:
+    \"\"\"使用 MCP 工具的任务示例\"\"\"
+    
+    if not context.mcp_client:
+        return TaskExecutionResult(
+            success=False,
+            error="MCP 客户端未配置",
+            message="请检查 MCP 配置"
+        )
+    
+    try:
+        # 调用 MCP 工具
+        result = context.mcp_client.call_tool(
+            server_name="filesystem",
+            tool_name="read_file",
+            arguments={"path": str(params.file_path)}
+        )
+        
+        return TaskExecutionResult(
+            success=True,
+            data=result,
+            message="MCP 工具调用成功"
+        )
+    
+    except Exception as e:
+        return TaskExecutionResult(
+            success=False,
+            error=str(e),
+            message="MCP 工具调用失败"
+        )
+```
+
+## 🧪 测试开发
+
+### 单元测试
+
+```python
+import pytest
+from myworkflow.core.task_spec import TaskContext
+from myworkflow.core.registry import global_task_registry
+
+def test_custom_task():
+    \"\"\"测试自定义任务\"\"\"
+    # 获取任务
+    task_spec = global_task_registry.get_task("my_custom_task")
+    
+    # 创建参数
+    params = task_spec.ParametersModel(
+        input_text="test",
+        repeat_count=3
+    )
+    
+    # 创建上下文
+    context = TaskContext()
+    
+    # 执行任务
+    result = task_spec.run(context, params)
+    
+    # 验证结果
+    assert result.success
+    assert result.data["result"] == "testtesttest"
+    assert result.data["length"] == 12
+
+@pytest.fixture
+def mock_context():
+    \"\"\"模拟任务上下文\"\"\"
+    context = TaskContext()
+    context.cache = {}
+    return context
+
+def test_workflow_execution(mock_context):
+    \"\"\"测试工作流执行\"\"\"
+    # 测试工作流逻辑
+    pass
+```
+
+### 集成测试
+
+```python
+import tempfile
+from pathlib import Path
+
+def test_file_workflow_integration():
+    \"\"\"测试文件操作工作流\"\"\"
+    with tempfile.TemporaryDirectory() as temp_dir:
+        temp_path = Path(temp_dir)
+        
+        # 执行工作流
+        result = run_workflow("file_processing", {
+            "input_path": temp_path / "input.txt",
+            "output_path": temp_path / "output.txt"
+        })
+        
+        # 验证结果
+        assert result.success
+        assert (temp_path / "output.txt").exists()
+```
+
+## 📦 打包和分发
+
+### 构建分发包
+
+```bash
+# 构建 wheel 包
+uv build
+
+# 安装到本地测试
+pip install dist/myworkflow-*.whl
+
+# 发布到 PyPI（需要配置凭据）
+uv publish
+```
+
+### Docker 容器化
+
+```dockerfile
+FROM python:3.12-slim
+
+WORKDIR /app
+
+# 安装 uv
+RUN pip install uv
+
+# 复制项目文件
+COPY . .
+
+# 安装依赖
+RUN uv sync --frozen
+
+# 设置入口点
+ENTRYPOINT ["uv", "run", "myworkflow"]
+```
+
+## 🔍 调试和性能优化
+
+### 调试技巧
+
+```python
+# 启用详细日志
+import logging
+logging.basicConfig(level=logging.DEBUG)
+
+# 在任务中添加调试信息
+def debug_task(context: TaskContext, params: TaskParameters) -> TaskExecutionResult:
+    context.logger.debug(f"任务参数: {params}")
+    context.logger.debug(f"上下文缓存: {context.cache}")
+    
+    # 使用断点调试
+    import pdb; pdb.set_trace()
+    
+    return TaskExecutionResult(success=True)
+```
+
+### 性能监控
+
+```python
+import time
+from functools import wraps
+
+def monitor_performance(func):
+    \"\"\"性能监控装饰器\"\"\"
+    @wraps(func)
+    def wrapper(context: TaskContext, params):
+        start_time = time.time()
+        result = func(context, params)
+        execution_time = time.time() - start_time
+        
+        context.logger.info(f"任务 {func.__name__} 执行时间: {execution_time:.2f}s")
+        return result
+    
+    return wrapper
+
+@monitor_performance
+@global_task_registry.task(...)
+def monitored_task(context, params):
+    # 任务逻辑
+    pass
+```
+
+## 📚 扩展阅读
+
+- [架构设计](architecture.md) - 深入了解系统架构
+- [核心概念](concepts.md) - 任务和工作流的详细概念
+- [用户指南](user-guide.md) - 最终用户使用指南
+- [Typer 文档](https://typer.tiangolo.com/) - CLI 框架文档
+- [Pydantic 文档](https://docs.pydantic.dev/) - 数据验证框架
+- [LangGraph 文档](https://langchain-ai.github.io/langgraph/) - 工作流引擎
+
+---
+
+**Happy Coding!** 🚀 如有问题，请查看文档或创建 GitHub Issue。

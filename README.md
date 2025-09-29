@@ -1,6 +1,14 @@
 # MyWorkflow CLI
 
-A Typer-based workflow command-line tool that orchestrates daily automations, integrates LLM-based intent parsing, LangGraph workflows, MCP tooling, and event-driven triggers.
+A modern Typer-based workflow command-line tool that orchestrates daily automations, integrates LLM-based intent parsing, LangGraph workflows, MCP tooling, and event-driven triggers.
+
+## 📚 Documentation
+
+- [Architecture Design](docs/architecture.md) - System architecture and module design
+- [Core Concepts](docs/concepts.md) - Task and workflow concepts with development guide
+- [User Guide](docs/user-guide.md) - End-user configuration and usage guide
+- [Developer Guide](docs/developer-guide.md) - Development and customization guide
+- [Feature Demo](docs/FEATURE_DEMO.md) - Interactive CLI features showcase
 
 ## Getting Started
 

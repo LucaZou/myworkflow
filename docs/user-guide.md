@@ -1,0 +1,420 @@
+# 用户指南
+
+本指南面向最终使用者，说明如何配置环境、运行 CLI、利用工作流与通用任务。
+
+## 🚀 快速开始
+
+### 系统要求
+- Python 3.12+
+- uv 包管理器
+
+### 安装步骤
+
+1. 克隆项目并安装依赖：
+   ```bash
+   git clone https://github.com/your-org/myworkflow.git
+   cd myworkflow
+   uv sync
+   ```
+
+2. 创建配置文件：
+   ```bash
+   cp .env.example .env
+   ```
+
+3. 验证安装：
+   ```bash
+   uv run myworkflow --help
+   ```
+
+### 全局安装（推荐）
+
+使用 pipx 进行全局安装：
+```bash
+pipx install --include-deps .
+```
+
+安装后可使用简写命令：
+```bash
+mw --help           # 查看帮助
+mw                  # 进入交互式模式
+mw task list        # 列出所有任务
+```
+
+## ⚙️ 配置说明
+
+### 环境变量配置 (.env)
+
+根据需求填写 `.env` 文件：
+
+```env
+# LLM 配置（可选）
+MYWORKFLOW_LLM_API_KEY=sk-...                    # LLM API 密钥
+MYWORKFLOW_LLM_MODEL=deepseek-chat               # 模型名称
+MYWORKFLOW_LLM_BASE_URL=https://api.deepseek.com/v1  # API 地址
+
+# MCP 配置（可选）
+MYWORKFLOW_MCP_CONFIG=./configs/mcp-config.json  # MCP 配置文件
+
+# 应用配置（可选）
+MYWORKFLOW_CONFIG_FILE=./configs/app_config.json # 应用配置文件
+```
+
+**注意**：
+- 若未提供 LLM API Key，系统会自动回退到规则匹配解析
+- 若未配置 MCP，相关功能将被禁用
+- 缺省情况下系统仍可正常运行
+
+### 配置文件
+
+#### MCP 配置 (configs/mcp-config.json)
+
+项目提供了 `configs/mcp-config.example.json` 作为示例，格式符合 [`mcp-use`](https://github.com/mcp-use/mcp-use) 最新文档：
+
+```json
+{
+  "mcpServers": {
+    "filesystem": {
+      "command": "npx",
+      "args": ["-y", "@modelcontextprotocol/server-filesystem", "/path/to/allowed/files"]
+    }
+  }
+}
+```
+
+#### 应用配置 (configs/app_config.json)
+
+复制 `configs/app_config.example.json` 并根据需要调整：
+
+```json
+{
+  "workflows": {
+    "git_log": {
+      "output_path": "logs/git.log",
+      "git_args": ["log", "--oneline"],
+      "append": false,
+      "cwd": "."
+    }
+  }
+}
+```
+
+## 🎯 基本用法
+
+### CLI 命令
+
+```bash
+# 查看帮助
+myworkflow --help
+
+# 任务管理
+myworkflow task list                    # 列出所有任务
+myworkflow task run echo --text "Hello" # 执行任务
+
+# 工作流执行
+myworkflow workflow run git_commit_workflow
+myworkflow workflow git-log --output logs/git.log
+
+# 自然语言解析
+myworkflow interpret "执行 echo 输出你好" --execute
+
+# 事件监听
+myworkflow events watch --path .
+
+# 交互式模式
+myworkflow interactive
+```
+
+### 增强版交互式 Shell
+
+启动交互式 shell：
+```bash
+mw  # 或 myworkflow interactive
+```
+
+#### 交互式命令选择器
+
+1. **进入命令选择器**：输入 `/`
+2. **导航命令**：使用 ↑↓ 方向键浏览命令
+3. **选择命令**：按 `Tab` 填入选中的命令（不立即执行）
+4. **添加参数**：根据需要添加参数
+5. **执行命令**：按 `Enter` 执行
+
+#### 交互示例
+
+```
+╭─────────────────────────────────── Welcome ───────────────────────────────────╮
+│                                                                              │
+│                       🚀 MyWorkflow Interactive Shell                        │
+│                                                                              │
+│                          ✨ 智能工作流自动化工具 ✨                          │
+│                                                                              │
+│              📋 Ready for automation | Type /help for commands               │
+╰──────────────────────────────────────────────────────────────────────────────╯
+
+╭─[MyWorkflow]
+╰─➤ /                    # 进入命令选择器
+
+# 命令选择器界面
+┌─ 📋 Available Commands ─┐
+│ ⚡ task list            │
+│ ⚡ task run             │
+│ ⚡ workflow run         │
+│ ⚡ events watch         │
+└─────────────────────────┘
+
+╭─[MyWorkflow]
+╰─➤ /task run            # 命令已填入，等待参数
+
+╭─[MyWorkflow]
+╰─➤ /task run echo -p text="Hello World"  # 添加参数后执行
+```
+
+#### 输入模式
+
+- **斜杠命令**：`/task list`、`/workflow git-log`
+- **自然语言**：`执行 echo 输出你好`（自动调用 interpret 并执行）
+- **交互选择**：单独输入 `/` 查看可用命令
+
+## 📋 内置任务
+
+### 通用任务
+
+#### echo - 消息回显
+```bash
+myworkflow task run echo --text "Hello World"
+```
+
+#### shell - 执行 Shell 命令
+```bash
+myworkflow task run shell --command "ls -la"
+```
+
+### 文件操作
+
+#### write_file - 写入文件
+```bash
+myworkflow task run write_file --path output.txt --content "Hello"
+```
+
+#### read_file - 读取文件
+```bash
+myworkflow task run read_file --path input.txt
+```
+
+#### list_directory - 列出目录
+```bash
+myworkflow task run list_directory --path .
+```
+
+#### copy_file - 复制文件
+```bash
+myworkflow task run copy_file --source input.txt --destination backup.txt
+```
+
+#### move_file - 移动文件
+```bash
+myworkflow task run move_file --source old.txt --destination new.txt
+```
+
+#### delete_file - 删除文件
+```bash
+myworkflow task run delete_file --path unwanted.txt
+```
+
+### Git 操作
+
+#### git_command - 执行 Git 命令
+```bash
+myworkflow task run git_command --args "status"
+```
+
+#### git_status - 获取 Git 状态
+```bash
+myworkflow task run git_status
+```
+
+### 网络操作
+
+#### http_request - HTTP 请求
+```bash
+myworkflow task run http_request --url "https://api.github.com/user" --method GET
+```
+
+#### download_file - 下载文件
+```bash
+myworkflow task run download_file --url "https://example.com/file.zip" --destination "./downloads/file.zip"
+```
+
+#### check_url - 检查 URL
+```bash
+myworkflow task run check_url --url "https://example.com"
+```
+
+### 数据处理
+
+#### json_process - JSON 处理
+```bash
+myworkflow task run json_process --operation extract --json_path "$.data[0].name"
+```
+
+#### csv_process - CSV 处理
+```bash
+myworkflow task run csv_process --operation read --input_file data.csv
+```
+
+#### text_process - 文本处理
+```bash
+myworkflow task run text_process --operation regex_find --pattern "\d+"
+```
+
+### 系统操作
+
+#### env_var - 环境变量管理
+```bash
+myworkflow task run env_var --operation get --name PATH
+```
+
+#### process_mgmt - 进程管理
+```bash
+myworkflow task run process_mgmt --operation list --pattern python
+```
+
+#### system_info - 系统信息
+```bash
+myworkflow task run system_info --info_type cpu
+```
+
+#### service_mgmt - 服务管理
+```bash
+myworkflow task run service_mgmt --operation start --command "python -m http.server 8000"
+```
+
+#### desktop_notification - 桌面通知
+```bash
+myworkflow task run desktop_notification --title "任务完成" --message "工作流执行成功"
+```
+
+## 🎨 工作流使用
+
+### 预定义工作流
+
+#### Git 日志导出
+```bash
+myworkflow workflow git-log --output logs/git.log
+```
+
+### 自定义工作流
+
+创建 `workflow.json` 文件定义工作流参数：
+
+```json
+{
+  "echo": {
+    "text": "开始工作流"
+  },
+  "shell": {
+    "command": ["echo", "工作流执行完成"]
+  }
+}
+```
+
+执行工作流：
+```bash
+myworkflow workflow run echo shell --parameters workflow.json
+```
+
+### 工作流配置
+
+在 `configs/app_config.json` 中预设工作流默认参数：
+
+```json
+{
+  "workflows": {
+    "git_log": {
+      "output_path": "logs/git.log",
+      "git_args": ["log", "--oneline", "-10"],
+      "append": false,
+      "cwd": "."
+    },
+    "backup": {
+      "source_path": "./src",
+      "target_path": "./backup",
+      "exclude_patterns": ["*.pyc", "__pycache__"]
+    }
+  }
+}
+```
+
+## 🔍 事件监听
+
+### 文件系统事件监听
+
+监听当前目录的文件变化：
+```bash
+myworkflow events watch --path .
+```
+
+监听特定目录：
+```bash
+myworkflow events watch --path /path/to/watch
+```
+
+### 事件触发工作流
+
+配置事件触发器（在 `configs/app_config.json` 中）：
+
+```json
+{
+  "events": {
+    "file_changed": {
+      "patterns": ["*.py", "*.md"],
+      "workflow": "lint_and_test",
+      "debounce_seconds": 2
+    }
+  }
+}
+```
+
+## 🛠️ 故障排除
+
+### 常见问题
+
+#### 1. LLM 解析失败
+**问题**：自然语言解析不工作
+**解决**：
+- 检查 `.env` 中的 `MYWORKFLOW_LLM_API_KEY` 是否正确
+- 验证网络连接和 API 地址
+- 系统会自动回退到规则匹配
+
+#### 2. MCP 工具不可用
+**问题**：MCP 相关功能报错
+**解决**：
+- 检查 `MYWORKFLOW_MCP_CONFIG` 指向的配置文件是否存在
+- 验证 MCP 服务器是否正确启动
+- 查看日志获取详细错误信息
+
+#### 3. 任务执行失败
+**问题**：任务执行返回错误
+**解决**：
+- 检查任务参数是否正确
+- 验证文件路径和权限
+- 查看详细错误信息和日志
+
+### 日志查看
+
+启用详细日志：
+```bash
+MYWORKFLOW_LOG_LEVEL=DEBUG myworkflow task run echo --text "test"
+```
+
+## 📞 获取帮助
+
+- **命令帮助**：`myworkflow --help` 或 `myworkflow COMMAND --help`
+- **交互式帮助**：在交互模式中输入 `/help`
+- **文档**：查看 [开发指南](开发指南.md) 和 [架构设计](architecture.md)
+- **问题反馈**：创建 GitHub Issue
+
+---
+
+**MyWorkflow CLI** - 让工作流编排变得简单而强大！ 🚀

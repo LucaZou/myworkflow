@@ -68,17 +68,37 @@ def echo_task(context: TaskContext, params: EchoParameters) -> TaskExecutionResu
 ### 1. 内置任务类型
 
 **通用任务** (`core/tasks/common.py`)：
-- `echo`: 回显消息
-- `shell`: 执行 shell 命令
+- `echo`: 回显消息到控制台
+- `shell`: 执行 Shell 命令并捕获输出
 
-**文件操作任务** (`core/tasks/file_ops.py`)：
-- `write_file`: 写入文件
-- `read_file`: 读取文件
-- `list_directory`: 列出目录
+**文件操作** (`core/tasks/file_ops.py`)：
+- `write_file`: 写入文本内容到文件
+- `read_file`: 读取文件内容
+- `list_directory`: 列出目录内容
+- `copy_file`: 复制文件
+- `move_file`: 移动或重命名文件
+- `delete_file`: 删除文件
 
-**Git 操作任务** (`core/tasks/git_ops.py`)：
-- `git_command`: 执行 Git 命令
-- `git_status`: 获取 Git 状态
+**Git 操作** (`core/tasks/git_ops.py`)：
+- `git_command`: 执行 Git 命令并捕获输出
+- `git_status`: 获取 Git 仓库状态
+
+**网络操作** (`core/tasks/network_ops.py`)：
+- `http_request`: 发送 HTTP 请求
+- `download_file`: 从 URL 下载文件
+- `check_url`: 检查 URL 可访问性
+
+**数据处理** (`core/tasks/data_ops.py`)：
+- `json_process`: JSON 数据处理（提取、过滤、转换）
+- `csv_process`: CSV 数据处理
+- `text_process`: 文本处理（正则匹配、替换、格式化）
+
+**系统操作** (`core/tasks/system_ops.py`)：
+- `env_var`: 环境变量管理
+- `process_mgmt`: 进程管理
+- `system_info`: 系统信息获取
+- `service_mgmt`: 服务管理
+- `desktop_notification`: 桌面通知（支持 WSL）
 
 ### 2. 自定义任务开发
 
