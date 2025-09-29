@@ -164,3 +164,21 @@ execute_command(final_command)      # 执行完整命令
 ---
 
 **MyWorkflow CLI** 现在提供了现代化、用户友好的交互体验，让工作流自动化变得更加简单高效！ 🎊
+
+## 🚀 功能演示
+
+### 1. 任务执行
+
+#### Git 日志分析
+```bash
+# 基本用法
+myworkflow task run git_log_analysis --repository-path .
+
+# 指定格式和数量
+myworkflow task run git_log_analysis --repository-path . --format oneline --max-count 50
+```
+
+#### 多分支 Git 日志
+```bash
+myworkflow task run multi_branch_git_log --repository-path . --output-directory ./logs
+```

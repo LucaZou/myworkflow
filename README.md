@@ -32,6 +32,21 @@ The sample MCP configuration in `configs/mcp-config.example.json` follows the la
 [`mcp-use`](https://github.com/mcp-use/mcp-use) documentation. Copy it to the path
 referenced by `MYWORKFLOW_MCP_CONFIG` and customise the servers you need.
 
+## Configuration Management
+
+Initialize configuration files automatically:
+
+```bash
+# Initialize all configuration files
+uv run myworkflow config init
+
+# Check configuration status
+uv run myworkflow config status
+
+# Auto-initialize missing configs only
+uv run myworkflow config auto-init
+```
+
 For workflow defaults (e.g., git log output path), copy `configs/app_config.example.json`
 to `configs/app_config.json` (or your own location) and point `MYWORKFLOW_CONFIG_FILE`
 to it. CLI commands read these defaults automatically.
@@ -59,7 +74,7 @@ Interactive shell tips:
   - Press `Tab` to fill in the selected command (without executing)
   - Press `Enter` to execute the filled command
   - Press `Esc` to cancel command selection
-- Prefix commands with `/` to run CLI subcommands, e.g., `/task list`, `/workflow git-log`
+- Prefix commands with `/` to run CLI subcommands, e.g., `/task list`, `/workflow run`
 - Enter natural language directly (e.g., `执行 echo 输出你好`) to trigger the interpret workflow with auto-execute
 - Hit `/` alone to display available slash commands with interactive selection
 
@@ -81,7 +96,7 @@ uv run myworkflow task list
 uv run myworkflow task run echo -p text="Hello"
 uv run myworkflow interpret "Run echo with text hello" --execute
 uv run myworkflow workflow run echo shell --parameters workflow.json
-uv run myworkflow workflow git-log --output logs/git.log
+uv run myworkflow task run git_log_analysis --repository-path . --format oneline
 uv run myworkflow events watch --path .
 ```
 

@@ -1,4 +1,0 @@
-{
-  "echo": {"text": "你好"},
-  "shell": {"command": ["echo", "工作流执行完成"]}
-}

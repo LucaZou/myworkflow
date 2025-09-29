@@ -43,6 +43,24 @@ mw task list        # 列出所有任务
 
 ## ⚙️ 配置说明
 
+### 配置文件初始化
+
+使用内置的配置管理命令快速初始化配置文件：
+
+```bash
+# 初始化所有配置文件
+myworkflow config init
+
+# 检查配置文件状态
+myworkflow config status
+
+# 仅创建缺失的配置文件
+myworkflow config auto-init
+
+# 强制覆盖已存在的配置文件
+myworkflow config init --force
+```
+
 ### 环境变量配置 (.env)
 
 根据需求填写 `.env` 文件：
@@ -109,7 +127,7 @@ myworkflow --help
 
 # 任务管理
 myworkflow task list                    # 列出所有任务
-myworkflow task run echo --text "Hello" # 执行任务
+myworkflow task run git_log_analysis --repository-path . # 执行Git日志分析任务
 
 # 工作流执行
 myworkflow workflow run git_commit_workflow
@@ -172,7 +190,7 @@ mw  # 或 myworkflow interactive
 
 #### 输入模式
 
-- **斜杠命令**：`/task list`、`/workflow git-log`
+- **斜杠命令**：`/task list`、`/workflow run`
 - **自然语言**：`执行 echo 输出你好`（自动调用 interpret 并执行）
 - **交互选择**：单独输入 `/` 查看可用命令
 
@@ -297,11 +315,16 @@ myworkflow task run desktop_notification --title "任务完成" --message "工�
 
 ## 🎨 工作流使用
 
-### 预定义工作流
+### 预定义任务
 
-#### Git 日志导出
+#### Git 日志分析
 ```bash
-myworkflow workflow git-log --output logs/git.log
+myworkflow task run git_log_analysis --repository-path . --format oneline
+```
+
+#### 多分支 Git 日志
+```bash
+myworkflow task run multi_branch_git_log --repository-path . --output-directory ./logs
 ```
 
 ### 自定义工作流
@@ -324,24 +347,29 @@ myworkflow workflow git-log --output logs/git.log
 myworkflow workflow run echo shell --parameters workflow.json
 ```
 
-### 工作流配置
+### 任务配置
 
-在 `configs/app_config.json` 中预设工作流默认参数：
+在 `configs/app_config.json` 中预设任务默认参数：
 
 ```json
 {
-  "workflows": {
-    "git_log": {
-      "output_path": "logs/git.log",
-      "git_args": ["log", "--oneline", "-10"],
-      "append": false,
-      "cwd": "."
+  "tasks": {
+    "git_log_analysis": {
+      "repository_path": ".",
+      "format": "oneline",
+      "max_count": 100,
+      "include_stats": false
     },
-    "backup": {
-      "source_path": "./src",
-      "target_path": "./backup",
-      "exclude_patterns": ["*.pyc", "__pycache__"]
+    "desktop_notification": {
+      "timeout": 5000,
+      "urgency": "normal"
     }
+  },
+  "global": {
+    "default_timeout": 300,
+    "max_parallel_tasks": 5,
+    "workflow_directory": "./workflow",
+    "log_level": "INFO"
   }
 }
 ```

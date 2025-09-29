@@ -14,6 +14,7 @@ from .integrations.mcp import MCPIntegrationError, MCPTask, MCPToolRunner
 
 # Ensure built-in tasks are registered early
 from .core import tasks  # noqa: F401
+from .core import specialized_tasks  # noqa: F401
 
 
 @dataclass(slots=True)

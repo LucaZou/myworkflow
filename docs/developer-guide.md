@@ -53,6 +53,120 @@ uv run pytest
 
 ## 📝 编写自定义任务
 
+### 任务分类和组织
+
+MyWorkflow 将任务分为两类：
+
+1. **基础任务** (`src/myworkflow/core/tasks/`)：通用的、可重用的基础功能任务
+2. **专业化任务** (`src/myworkflow/core/specialized_tasks/`)：复杂的、领域特定的高级任务
+
+### 基础任务开发
+
+基础任务适用于通用功能，放置在 `src/myworkflow/core/tasks/` 目录中：
+
+```python
+from myworkflow.core.task_spec import TaskParameters, TaskExecutionResult, TaskContext
+from myworkflow.core.registry import global_task_registry
+from pydantic import Field
+from pathlib import Path
+
+class MyTaskParameters(TaskParameters):
+    input_text: str = Field(description="输入文本")
+    repeat_count: int = Field(default=1, description="重复次数")
+    output_file: Path | None = Field(default=None, description="输出文件路径")
+
+@global_task_registry.task(
+    name="my_custom_task",
+    description="自定义任务示例",
+    parameters_model=MyTaskParameters,
+)
+def my_custom_task(context: TaskContext, params: MyTaskParameters) -> TaskExecutionResult:
+    """自定义任务实现"""
+    result_text = params.input_text * params.repeat_count
+    
+    # 可选：写入文件
+    if params.output_file:
+        params.output_file.write_text(result_text)
+    
+    return TaskExecutionResult(
+        success=True,
+        data={
+            "result": result_text,
+            "length": len(result_text)
+        },
+        message=f"成功处理文本，重复 {params.repeat_count} 次"
+    )
+```
+
+### 专业化任务开发
+
+专业化任务适用于复杂的业务逻辑，放置在 `src/myworkflow/core/specialized_tasks/` 目录中：
+
+```python
+# src/myworkflow/core/specialized_tasks/advanced_analysis.py
+from myworkflow.core.task_spec import TaskParameters, TaskExecutionResult, TaskContext
+from myworkflow.core.registry import global_task_registry
+from pydantic import Field
+from pathlib import Path
+from typing import List, Dict, Any
+
+class AdvancedAnalysisParameters(TaskParameters):
+    data_sources: List[Path] = Field(description="数据源路径列表")
+    analysis_type: str = Field(description="分析类型")
+    output_format: str = Field(default="json", description="输出格式")
+    
+    @field_validator('data_sources')
+    @classmethod
+    def validate_sources_exist(cls, v: List[Path]) -> List[Path]:
+        for path in v:
+            if not path.exists():
+                raise ValueError(f"数据源不存在: {path}")
+        return v
+
+@global_task_registry.task(
+    name="advanced_analysis",
+    description="高级数据分析任务",
+    parameters_model=AdvancedAnalysisParameters,
+)
+def advanced_analysis_task(
+    context: TaskContext, 
+    params: AdvancedAnalysisParameters
+) -> TaskExecutionResult:
+    """执行高级数据分析"""
+    try:
+        # 复杂的分析逻辑
+        results = []
+        for source in params.data_sources:
+            analysis_result = _perform_analysis(source, params.analysis_type)
+            results.append(analysis_result)
+        
+        # 合并结果
+        final_result = _merge_analysis_results(results)
+        
+        return TaskExecutionResult(
+            success=True,
+            data=final_result,
+            message=f"成功分析 {len(params.data_sources)} 个数据源"
+        )
+    
+    except Exception as e:
+        return TaskExecutionResult(
+            success=False,
+            error=str(e),
+            message="分析过程中发生错误"
+        )
+
+def _perform_analysis(source: Path, analysis_type: str) -> Dict[str, Any]:
+    """执行单个数据源的分析"""
+    # 实现具体的分析逻辑
+    pass
+
+def _merge_analysis_results(results: List[Dict[str, Any]]) -> Dict[str, Any]:
+    """合并多个分析结果"""
+    # 实现结果合并逻辑
+    pass
+```
+
 ### 任务基础结构
 
 所有任务都基于 `TaskSpec` 抽象类，使用装饰器注册到全局注册表：
@@ -249,11 +363,13 @@ for task_name in global_task_registry.list_tasks():
 
 ### 程序化构建工作流
 
+工作流构建器位于 `src/myworkflow/core/builders/` 目录中，用于创建可重用的工作流定义：
+
 ```python
 from myworkflow.core.workflow import WorkflowBuilder, WorkflowDefinition
 
 def build_custom_workflow() -> WorkflowDefinition:
-    \"\"\"构建自定义工作流\"\"\"
+    """构建自定义工作流"""
     builder = WorkflowBuilder("custom_workflow")
     
     # 添加步骤
@@ -279,10 +395,63 @@ def build_custom_workflow() -> WorkflowDefinition:
     
     return builder.build()
 
-# 注册工作流
-def register_custom_workflow():
-    workflow_def = build_custom_workflow()
-    # 在 CLI 中注册或保存为 JSON 文件
+# 将构建器函数放在 src/myworkflow/core/builders/ 目录中
+# 例如：src/myworkflow/core/builders/custom.py
+```
+
+### 工作流构建器最佳实践
+
+1. **模块化组织**：将相关的工作流构建器放在同一个文件中
+2. **参数化构建**：支持通过参数定制工作流行为
+3. **文档完善**：为每个构建器函数提供清晰的文档说明
+
+```python
+# src/myworkflow/core/builders/data_processing.py
+from myworkflow.core.workflow import WorkflowBuilder, WorkflowDefinition
+from pathlib import Path
+
+def build_data_processing_workflow(
+    input_path: Path,
+    output_path: Path,
+    validation_enabled: bool = True
+) -> WorkflowDefinition:
+    """构建数据处理工作流
+    
+    Args:
+        input_path: 输入数据路径
+        output_path: 输出数据路径
+        validation_enabled: 是否启用数据验证
+    
+    Returns:
+        WorkflowDefinition: 工作流定义
+    """
+    builder = WorkflowBuilder("data_processing_workflow")
+    
+    if validation_enabled:
+        builder.add_step(
+            task_name="validate_file",
+            step_name="validate_input",
+            parameters={"path": str(input_path)},
+            next_steps=["process_data"]
+        )
+        entry_step = "validate_input"
+    else:
+        entry_step = "process_data"
+    
+    builder.add_step(
+        task_name="transform_data",
+        step_name="process_data",
+        parameters={"input_path": str(input_path)},
+        next_steps=["save_result"]
+    )
+    
+    builder.add_step(
+        task_name="write_file",
+        step_name="save_result",
+        parameters={"path": str(output_path)}
+    )
+    
+    return builder.build(entry_step=entry_step)
 ```
 
 ### 条件执行和分支

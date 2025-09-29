@@ -95,7 +95,32 @@ class WorkflowStep:
 - 并行执行：支持独立任务并行
 - 错误处理：失败重试和回滚
 
-#### 3.4 事件系统 (`events/listener.py`)
+#### 3.4 内置任务 (`tasks/`)
+
+**基础任务模块**：
+- `common.py`: 通用任务（echo、shell）
+- `file_ops.py`: 文件操作任务
+- `git_ops.py`: Git 操作任务
+- `network_ops.py`: 网络操作任务
+- `data_ops.py`: 数据处理任务
+- `system_ops.py`: 系统操作任务
+
+#### 3.5 专业化任务 (`specialized_tasks/`)
+
+**高级任务模块**：
+- `git_analysis.py`: Git 分析任务（git_log_analysis、multi_branch_git_log）
+
+#### 3.6 工作流构建器 (Workflow Builders)
+
+位于 `src/myworkflow/core/builders/` 目录，提供预定义的工作流构建函数：
+
+- **通用构建器** (`__init__.py`): 导出所有构建器函数
+- **Git 构建器** (`git.py`): 提供 Git 相关的工作流构建功能
+
+**工作流构建函数**：
+- `git.py`: Git 相关工作流构建器（build_git_log_workflow、build_git_analysis_workflow）
+
+#### 3.7 事件系统 (`events/listener.py`)
 
 **文件系统事件监听**：
 - 基于 Watchdog 库

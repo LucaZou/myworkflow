@@ -16,7 +16,7 @@ from ..core.workflow import WorkflowStep
 from ..events.listener import EventListener, EventSpec
 import shlex
 
-from ..workflows import build_git_log_workflow
+from ..core.config_init import init_config, get_config_status, auto_init_missing_configs
 
 
 app = typer.Typer(help="Integrated workflow CLI")
@@ -26,6 +26,8 @@ app_workflow = typer.Typer(help="Build and run workflows")
 app.add_typer(app_workflow, name="workflow")
 app_events = typer.Typer(help="Event driven automations")
 app.add_typer(app_events, name="events")
+app_config = typer.Typer(help="Configuration management")
+app.add_typer(app_config, name="config")
 
 _bootstrapper: Bootstrapper | None = None
 
@@ -223,70 +225,6 @@ def run_workflow(
     typer.echo(json.dumps(result, indent=2, default=str, ensure_ascii=False))
 
 
-@app_workflow.command("git-log")
-def workflow_git_log(
-    output: Optional[Path] = typer.Option(None, help="Target file to write git log into"),
-    arg: List[str] = typer.Option([], "--arg", "-a", help="Additional git log arguments"),
-    cwd: Optional[Path] = typer.Option(None, help="Repository path (defaults to config or current dir)"),
-    append: Optional[bool] = typer.Option(None, "--append/--no-append", help="Append to the target file instead of overwriting"),
-) -> None:
-    """Dump git log output into the specified file using reusable tasks."""
-
-    bs = get_bootstrapper()
-
-    config = bs.settings.app_config.get("workflows", {}).get("git_log", {})
-
-    config_output = config.get("output_path")
-    final_output: Optional[Path] = output or (Path(config_output).expanduser() if config_output else None)
-    if final_output is None:
-        typer.secho("未指定输出文件，请使用 --output 或在配置文件中设置 workflows.git_log.output_path。", fg=typer.colors.RED)
-        raise typer.Exit(code=1)
-
-    final_args: Optional[List[str]] = None
-    if arg:
-        final_args = arg
-    else:
-        config_args = config.get("git_args")
-        if isinstance(config_args, list):
-            final_args = [str(item) for item in config_args]
-        elif isinstance(config_args, str):
-            try:
-                final_args = shlex.split(config_args)
-            except ValueError:
-                final_args = config_args.split()
-
-    if not final_args:
-        final_args = ["log", "--oneline"]
-
-    final_cwd: Optional[Path]
-    if cwd:
-        final_cwd = cwd
-    else:
-        config_cwd = config.get("cwd")
-        if isinstance(config_cwd, str) and config_cwd:
-            final_cwd = Path(config_cwd).expanduser()
-        else:
-            final_cwd = None
-
-    if append is not None:
-        final_append = append
-    else:
-        config_append = config.get("append", False)
-        if isinstance(config_append, str):
-            final_append = config_append.lower() in {"1", "true", "yes", "on"}
-        else:
-            final_append = bool(config_append)
-
-    steps, parameters = build_git_log_workflow(
-        output_path=final_output,
-        git_args=final_args,
-        cwd=final_cwd,
-        append=final_append,
-    )
-    result = bs.run_workflow(steps, entry="git_command", parameters=parameters)
-    typer.echo(json.dumps(result, indent=2, default=str, ensure_ascii=False))
-
-
 @app_events.command("watch")
 def watch_events(
     path: Path = typer.Option(Path.cwd(), help="Path to watch for events"),
@@ -312,6 +250,78 @@ def watch_events(
         typer.echo("Stopping listener...")
     finally:
         listener.stop()
+
+
+# Configuration management commands
+@app_config.command("init")
+def config_init(
+    force: bool = typer.Option(False, "--force", "-f", help="覆盖已存在的配置文件"),
+    base_path: Optional[Path] = typer.Option(None, "--path", "-p", help="配置文件基础路径")
+) -> None:
+    """初始化配置文件。
+    
+    仅创建 app_config.json 配置文件。
+    """
+    if base_path is None:
+        base_path = Path.cwd()
+    
+    typer.echo(f"正在初始化配置文件到: {base_path}")
+    
+    try:
+        created_files = init_config(base_path / "configs", force=force)
+        
+        if created_files:
+            typer.echo("✅ 已创建以下配置文件:")
+            for config_type, file_path in created_files.items():
+                typer.echo(f"  - {config_type}: {file_path}")
+        else:
+            typer.echo("ℹ️  所有配置文件已存在，使用 --force 强制覆盖")
+            
+    except Exception as e:
+        typer.echo(f"❌ 配置初始化失败: {e}", err=True)
+        raise typer.Exit(1)
+
+
+@app_config.command("status")
+def config_status(
+    base_path: Optional[Path] = typer.Option(None, "--path", "-p", help="配置文件基础路径")
+) -> None:
+    """检查配置文件状态。"""
+    if base_path is None:
+        base_path = Path.cwd()
+    
+    status = get_config_status(base_path)
+    
+    typer.echo(f"配置文件状态 (基础路径: {base_path}):")
+    for config_type, exists in status.items():
+        status_icon = "✅" if exists else "❌"
+        typer.echo(f"  {status_icon} {config_type}: {'存在' if exists else '不存在'}")
+
+
+@app_config.command("auto-init")
+def config_auto_init(
+    base_path: Optional[Path] = typer.Option(None, "--path", "-p", help="配置文件基础路径")
+) -> None:
+    """自动初始化缺失的配置文件。
+    
+    仅创建不存在的配置文件，不会覆盖已有文件。
+    """
+    if base_path is None:
+        base_path = Path.cwd()
+    
+    try:
+        created_files = auto_init_missing_configs(base_path)
+        
+        if created_files:
+            typer.echo("✅ 已自动创建缺失的配置文件:")
+            for config_type, file_path in created_files.items():
+                typer.echo(f"  - {config_type}: {file_path}")
+        else:
+            typer.echo("ℹ️  所有必要的配置文件都已存在")
+            
+    except Exception as e:
+        typer.echo(f"❌ 自动配置初始化失败: {e}", err=True)
+        raise typer.Exit(1)
 
 
 if __name__ == "__main__":

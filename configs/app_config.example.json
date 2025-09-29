@@ -1,10 +1,38 @@
 {
-  "workflows": {
-    "git_log": {
-      "output_path": "logs/git.log",
-      "git_args": ["log", "--oneline"],
-      "append": false,
-      "cwd": "."
+  "tasks": {
+    "git_log_analysis": {
+      "repository_path": ".",
+      "format": "oneline",
+      "max_count": 100,
+      "include_stats": false
+    },
+    "multi_branch_git_log": {
+      "repository_path": ".",
+      "output_directory": "./git-logs-output",
+      "remote_name": "origin",
+      "format": "medium",
+      "include_stats": true
+    },
+    "desktop_notification": {
+      "timeout": 5000,
+      "urgency": "normal"
+    }
+  },
+  "global": {
+    "default_timeout": 300,
+    "max_parallel_tasks": 5,
+    "workflow_directory": "./workflow",
+    "log_level": "INFO"
+  },
+  "integrations": {
+    "llm": {
+      "fallback_to_rules": true,
+      "cache_predictions": true,
+      "max_retries": 3
+    },
+    "mcp": {
+      "enabled": true,
+      "timeout": 30
     }
   }
 }

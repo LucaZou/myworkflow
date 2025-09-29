@@ -26,7 +26,10 @@ COMMAND_CATEGORIES = {
     },
     "Workflow Operations": {
         "/workflow run <tasks...>": "运行工作流序列",
-        "/workflow git-log": "生成Git日志工作流",
+    },
+    "Configuration": {
+        "/config init": "初始化配置文件",
+        "/config status": "检查配置状态",
     },
     "Event Handling": {
         "/events watch": "监听文件系统事件",

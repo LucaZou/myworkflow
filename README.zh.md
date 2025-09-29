@@ -56,7 +56,7 @@ mw task list   # 也可继续使用 Typer 子命令
   - 按 `Tab` 填入选中的命令（不立即执行）
   - 按 `Enter` 执行填充的命令
   - 按 `Esc` 取消命令选择
-- 使用 `/` 前缀执行 CLI 子命令，例如 `/task list`、`/workflow git-log`
+- 使用 `/` 前缀执行 CLI 子命令，例如 `/task list`、`/workflow run`
 - 直接输入自然语言（如 `执行 echo 输出你好`）会自动调用 interpret 并执行
 - 单独输入 `/` 可查看带交互选择的可用命令列表
 
@@ -101,7 +101,7 @@ uv run myworkflow workflow run echo shell --parameters workflow.json
 导出 Git 提交记录：
 
 ```bash
-uv run myworkflow workflow git-log --output logs/git.log
+uv run myworkflow task run git_log_analysis --repository-path . --format oneline
 ```
 
 `workflow.json` 示例：
