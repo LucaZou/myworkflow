@@ -127,26 +127,70 @@ def interpret(
 
     bs = get_bootstrapper()
     prediction = bs.interpret_intent(instruction)
+    
     if not prediction.task_name:
         typer.secho("No matching task found", fg=typer.colors.YELLOW)
         typer.echo(f"LLM raw response: {prediction.raw_text}")
+        
+        # 提供建议
+        typer.echo("\n💡 建议:")
+        typer.echo("• 尝试使用更具体的描述")
+        typer.echo("• 查看可用任务: myworkflow task list")
+        typer.echo("• 使用直接命令: myworkflow task run <task_name>")
         raise typer.Exit(code=3)
-    typer.echo(f"Predicted task: {prediction.task_name} (confidence={prediction.confidence:.2f})")
+    
+    typer.echo(f"✅ 预测任务: {prediction.task_name} (置信度={prediction.confidence:.2f})")
     if prediction.parameters:
-        typer.echo(f"Parameters: {prediction.parameters}")
+        typer.echo(f"📋 参数: {prediction.parameters}")
+    
     if not execute:
         return
+    
     if not auto_confirm:
-        proceed = typer.confirm("Execute this task?", default=False)
+        proceed = typer.confirm("🚀 执行此任务?", default=False)
         if not proceed:
-            typer.echo("Aborted")
+            typer.echo("❌ 已取消")
             return
+    
     context = bs.build_context()
     try:
-        result = bs.registry.get(prediction.task_name)(context, **prediction.parameters)
+        # 获取任务规范
+        task_spec = bs.registry.get(prediction.task_name)
+        
+        # 验证参数并执行任务
+        if hasattr(task_spec, 'ParametersModel') and task_spec.ParametersModel:
+            # 使用参数模型验证参数
+            validated_params = task_spec.ParametersModel(**prediction.parameters)
+            result = task_spec.run(context, validated_params)
+        else:
+            # 直接调用任务函数
+            result = task_spec(context, **prediction.parameters)
+            
     except ValidationError as exc:
-        typer.secho(f"Parameter validation failed: {exc}", fg=typer.colors.RED)
+        typer.secho(f"❌ 参数验证失败:", fg=typer.colors.RED)
+        for error in exc.errors():
+            field = error.get('loc', ['unknown'])[0]
+            msg = error.get('msg', 'validation error')
+            typer.echo(f"  • {field}: {msg}")
+        
+        # 提供参数建议
+        typer.echo(f"\n💡 任务 '{prediction.task_name}' 需要的参数:")
+        try:
+            task_spec = bs.registry.get(prediction.task_name)
+            if hasattr(task_spec, 'ParametersModel') and task_spec.ParametersModel:
+                fields = task_spec.ParametersModel.model_fields
+                for field_name, field_info in fields.items():
+                    required = "必需" if field_info.is_required() else "可选"
+                    desc = field_info.description or "无描述"
+                    typer.echo(f"  • {field_name} ({required}): {desc}")
+        except Exception:
+            pass
+            
         raise typer.Exit(code=2) from exc
+    except Exception as exc:
+        typer.secho(f"❌ 任务执行失败: {str(exc)}", fg=typer.colors.RED)
+        raise typer.Exit(code=1) from exc
+    
     render_result(result)
 
 
