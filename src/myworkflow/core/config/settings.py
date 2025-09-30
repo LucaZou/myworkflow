@@ -8,7 +8,7 @@ from typing import Any, Dict, List, Optional
 
 from dotenv import load_dotenv
 
-from .config_paths import get_app_config_path, get_mcp_config_path
+from .paths import get_app_config_path, get_mcp_config_path
 
 
 @dataclass(slots=True)

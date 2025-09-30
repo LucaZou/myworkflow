@@ -17,7 +17,7 @@ def _get_default_task_configs() -> Dict[str, Any]:
     从已注册的任务中提取参数模型的默认值，生成配置模板
     """
     try:
-        from .registry import global_task_registry
+        from ..registry import global_task_registry
         
         # 尝试导入PydanticUndefined，如果失败则使用Ellipsis作为替代
         try:
@@ -126,7 +126,7 @@ def _get_default_app_config() -> Dict[str, Any]:
 
 def ensure_config_directory(base_path: Optional[Path] = None) -> Path:
     """Ensure the configs directory exists."""
-    from .config_paths import ensure_config_directory as ensure_new_config_directory
+    from .paths import ensure_config_directory as ensure_new_config_directory
     
     # 使用新的配置路径逻辑
     return ensure_new_config_directory()
@@ -142,7 +142,7 @@ def init_app_config(config_dir: Path, force: bool = False) -> Tuple[bool, Path]:
     Returns:
         Tuple[bool, Path]: (是否创建了新文件, 配置文件路径)
     """
-    from .config_paths import get_default_app_config_path
+    from .paths import get_default_app_config_path
     
     # 使用新的配置路径逻辑
     config_path = get_default_app_config_path()
@@ -200,7 +200,7 @@ def get_config_status(base_path: Optional[Path] = None) -> Dict[str, bool]:
     Returns:
         Dictionary mapping config type to existence status
     """
-    from .config_paths import get_app_config_path, get_mcp_config_path, get_config_directory
+    from .paths import get_app_config_path, get_mcp_config_path, get_config_directory
     
     if base_path is None:
         base_path = Path.cwd()

@@ -11,12 +11,12 @@ from .core import (
     tasks,  # noqa: F401
 )
 from .core.config import Settings
-from .core.config_paths import get_workflow_directory
+from .core.config.paths import get_workflow_directory
 from .core.logging import configure_logging
 from .core.registry import TaskRegistry, global_task_registry
 from .core.task_spec import TaskContext
 from .core.workflow import WorkflowDefinition, WorkflowOrchestrator, WorkflowStep
-from .core.workflow_config import WorkflowRegistry
+from .core.workflow.config import WorkflowRegistry
 from .integrations.llm import BaseLLMClient, IntentPrediction, build_llm_client
 from .integrations.mcp import MCPIntegrationError, MCPTask, MCPToolRunner
 

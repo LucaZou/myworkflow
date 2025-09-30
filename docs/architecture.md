@@ -58,7 +58,31 @@ myworkflow interactive        # 交互模式
 
 ### 3. 核心域层 (`src/myworkflow/core/`)
 
-#### 3.1 任务规范 (`task_spec.py`)
+#### 3.1 配置管理 (`config/`)
+
+**模块结构**：
+- `settings.py`: 应用配置类和环境变量加载
+- `paths.py`: 配置路径管理和查找逻辑
+- `initialization.py`: 配置文件初始化功能
+
+**核心功能**：
+- 统一的配置路径管理
+- 环境变量加载和验证
+- 配置文件自动初始化
+
+#### 3.2 工作流管理 (`workflow/`)
+
+**模块结构**：
+- `definition.py`: 工作流核心定义和编排器
+- `config.py`: 工作流配置模型和注册表
+- `initialization.py`: 工作流模板和初始化功能
+
+**核心功能**：
+- 基于 LangGraph 的 DAG 实现
+- 工作流模板管理
+- 配置驱动的工作流创建
+
+#### 3.3 任务规范 (`task_spec.py`)
 
 **核心抽象**：
 ```python
@@ -72,7 +96,7 @@ class TaskSpec(Generic[ParametersT]):
 - Pydantic 模型：运行时数据验证
 - 上下文注入：统一的运行时环境
 
-#### 3.2 任务注册表 (`registry.py`)
+#### 3.4 任务注册表 (`registry.py`)
 
 **功能特性**：
 - 单例模式：`global_task_registry`
@@ -80,22 +104,7 @@ class TaskSpec(Generic[ParametersT]):
 - 运行时解析：按名称查找任务
 - 生命周期管理：注册、发现、执行
 
-#### 3.3 工作流引擎 (`workflow.py`)
-
-**基于 LangGraph 的 DAG 实现**：
-```python
-@dataclass
-class WorkflowStep:
-    task_name: str
-    next_steps: List[str]    # DAG 边定义
-```
-
-**执行特性**：
-- 状态传递：`context.cache` 机制
-- 并行执行：支持独立任务并行
-- 错误处理：失败重试和回滚
-
-#### 3.4 内置任务 (`tasks/`)
+#### 3.5 内置任务 (`tasks/`)
 
 **基础任务模块**：
 - `common.py`: 通用任务（echo、shell）
@@ -105,12 +114,12 @@ class WorkflowStep:
 - `data_ops.py`: 数据处理任务
 - `system_ops.py`: 系统操作任务
 
-#### 3.5 专业化任务 (`specialized_tasks/`)
+#### 3.6 专业化任务 (`specialized_tasks/`)
 
 **高级任务模块**：
 - `git_analysis.py`: Git 分析任务（git_log_analysis、multi_branch_git_log）
 
-#### 3.6 工作流构建器 (Workflow Builders)
+#### 3.7 工作流构建器 (Workflow Builders)
 
 位于 `src/myworkflow/core/builders/` 目录，提供预定义的工作流构建函数：
 

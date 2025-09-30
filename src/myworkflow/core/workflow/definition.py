@@ -5,8 +5,8 @@ from typing import Any, Dict, Iterable, List, Mapping, Optional, TypedDict
 
 from langgraph.graph import END, StateGraph
 
-from .registry import TaskRegistry
-from .task_spec import TaskContext, TaskExecutionResult
+from ..registry import TaskRegistry
+from ..task_spec import TaskContext, TaskExecutionResult
 
 
 @dataclass(slots=True)

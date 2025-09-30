@@ -11,10 +11,10 @@ from pydantic import ValidationError
 from watchdog.events import FileSystemEvent
 
 from ..bootstrap import Bootstrapper, bootstrap
-from ..core.config_init import get_config_status, init_config
+from ..core.config.initialization import get_config_status, init_config
 from ..core.task_spec import TaskExecutionResult
-from ..core.workflow import WorkflowStep
-from ..core.workflow_init import (
+from ..core.workflow.definition import WorkflowStep
+from ..core.workflow.initialization import (
     get_workflow_status, init_workflow, list_available_tasks, 
     list_available_templates, get_template_info
 )
@@ -395,12 +395,14 @@ def config_auto_init(
         base_path = Path.cwd()
     
     try:
-        created_files = auto_init_missing_configs(base_path)
+        # 使用init_config函数替代auto_init_missing_configs
+        created_files = init_config(base_path, force=False)
         
         if created_files:
             typer.echo("✅ 已自动创建缺失的配置文件:")
-            for config_type, file_path in created_files.items():
-                typer.echo(f"  - {config_type}: {file_path}")
+            for config_type, info in created_files.items():
+                if info.get("created", False):
+                    typer.echo(f"  - {config_type}: {info['path']}")
         else:
             typer.echo("ℹ️  所有必要的配置文件都已存在")
             

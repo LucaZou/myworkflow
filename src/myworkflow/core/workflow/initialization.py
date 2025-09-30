@@ -11,7 +11,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
-from .registry import global_task_registry
+from ..registry import global_task_registry
 
 
 def _get_workflow_templates() -> Dict[str, Dict[str, Any]]:
@@ -243,7 +243,7 @@ def _create_custom_workflow_template(name: str, tasks: List[str], description: s
 
 def ensure_workflow_directory(base_path: Optional[Path] = None) -> Path:
     """确保工作流目录存在"""
-    from .config_paths import get_config_directory
+    from ..config.paths import get_config_directory
     
     config_dir = get_config_directory()
     workflow_dir = config_dir / "workflows"
@@ -423,7 +423,7 @@ def get_workflow_status(base_path: Optional[Path] = None) -> Dict[str, bool]:
     Returns:
         Dictionary mapping status type to existence status
     """
-    from .config_paths import get_config_directory
+    from ..config.paths import get_config_directory
     
     config_dir = get_config_directory()
     workflow_dir = config_dir / "workflows"

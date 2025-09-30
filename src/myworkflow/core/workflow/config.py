@@ -12,7 +12,7 @@ from typing import Any, Dict, List, Optional
 
 from pydantic import BaseModel, Field
 
-from .workflow import WorkflowDefinition, WorkflowStep
+from .definition import WorkflowDefinition, WorkflowStep
 
 
 class WorkflowStepConfig(BaseModel):
