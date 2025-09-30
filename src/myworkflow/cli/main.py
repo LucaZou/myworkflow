@@ -14,6 +14,10 @@ from ..bootstrap import Bootstrapper, bootstrap
 from ..core.config_init import get_config_status, init_config
 from ..core.task_spec import TaskExecutionResult
 from ..core.workflow import WorkflowStep
+from ..core.workflow_init import (
+    get_workflow_status, init_workflow, list_available_tasks, 
+    list_available_templates, get_template_info
+)
 from ..events.listener import EventListener, EventSpec
 
 app = typer.Typer(help="Integrated workflow CLI")
@@ -25,6 +29,8 @@ app_events = typer.Typer(help="Event driven automations")
 app.add_typer(app_events, name="events")
 app_config = typer.Typer(help="Configuration management")
 app.add_typer(app_config, name="config")
+app_workflow_init = typer.Typer(help="Workflow template initialization")
+app.add_typer(app_workflow_init, name="workflow-init")
 
 _bootstrapper: Bootstrapper | None = None
 
@@ -401,6 +407,176 @@ def config_auto_init(
     except Exception as e:
         typer.echo(f"❌ 自动配置初始化失败: {e}", err=True)
         raise typer.Exit(1)
+
+
+# ===== 工作流初始化命令 =====
+
+@app_workflow_init.command("list-templates")
+def list_workflow_templates() -> None:
+    """列出所有可用的工作流模板。"""
+    templates = list_available_templates()
+    
+    if not templates:
+        typer.echo("❌ 没有可用的工作流模板")
+        return
+    
+    typer.echo("📋 可用的工作流模板:")
+    for template in templates:
+        template_info = get_template_info(template)
+        if template_info:
+            description = template_info.get('description', '无描述')
+            tags = ', '.join(template_info.get('tags', []))
+            typer.echo(f"  • {template}: {description}")
+            if tags:
+                typer.echo(f"    标签: {tags}")
+        else:
+            typer.echo(f"  • {template}")
+
+
+@app_workflow_init.command("list-tasks")
+def list_workflow_tasks() -> None:
+    """列出所有可用的任务。"""
+    tasks = list_available_tasks()
+    
+    if not tasks:
+        typer.echo("❌ 没有可用的任务")
+        return
+    
+    typer.echo("📋 可用的任务:")
+    for task in tasks:
+        typer.echo(f"  • {task}")
+
+
+@app_workflow_init.command("template-info")
+def show_template_info(
+    template_name: str = typer.Argument(..., help="模板名称")
+) -> None:
+    """显示指定模板的详细信息。"""
+    template_info = get_template_info(template_name)
+    
+    if not template_info:
+        typer.echo(f"❌ 未找到模板: {template_name}")
+        available = list_available_templates()
+        if available:
+            typer.echo(f"可用模板: {', '.join(available)}")
+        raise typer.Exit(1)
+    
+    typer.echo(f"📋 模板信息: {template_name}")
+    typer.echo(f"  名称: {template_info.get('name', 'N/A')}")
+    typer.echo(f"  版本: {template_info.get('version', 'N/A')}")
+    typer.echo(f"  描述: {template_info.get('description', 'N/A')}")
+    typer.echo(f"  作者: {template_info.get('author', 'N/A')}")
+    
+    tags = template_info.get('tags', [])
+    if tags:
+        typer.echo(f"  标签: {', '.join(tags)}")
+    
+    steps = template_info.get('steps', {})
+    if steps:
+        typer.echo(f"  步骤数量: {len(steps)}")
+        typer.echo("  步骤列表:")
+        for step_name, step_config in steps.items():
+            task = step_config.get('task', 'N/A')
+            desc = step_config.get('description', 'N/A')
+            typer.echo(f"    • {step_name}: {task} - {desc}")
+
+
+@app_workflow_init.command("init")
+def init_workflow_template(
+    template: Optional[str] = typer.Option(None, "--template", "-t", help="预定义模板名称"),
+    name: Optional[str] = typer.Option(None, "--name", "-n", help="工作流名称"),
+    tasks: Optional[str] = typer.Option(None, "--tasks", help="自定义任务列表（逗号分隔）"),
+    description: str = typer.Option("", "--description", "-d", help="工作流描述"),
+    output_dir: Optional[Path] = typer.Option(None, "--output", "-o", help="输出目录，默认为 ./workflow"),
+    force: bool = typer.Option(False, "--force", "-f", help="强制覆盖已存在的文件"),
+) -> None:
+    """初始化工作流模板文件。
+    
+    支持两种模式：
+    1. 使用预定义模板: --template <template_name> [--name <output_name>]
+    2. 创建自定义工作流: --name <workflow_name> --tasks <task1,task2,task3>
+    """
+    
+    if output_dir is None:
+        output_dir = Path.cwd() / "workflow"
+    
+    # 验证输入参数
+    if template and tasks:
+        typer.echo("❌ 不能同时指定模板和自定义任务列表", err=True)
+        raise typer.Exit(1)
+    
+    if not template and not (name and tasks):
+        typer.echo("❌ 必须指定模板名称或者工作流名称和任务列表", err=True)
+        typer.echo("💡 使用示例:")
+        typer.echo("  • 使用模板: myworkflow workflow-init init --template simple_sequence")
+        typer.echo("  • 自定义工作流: myworkflow workflow-init init --name my_workflow --tasks echo,shell")
+        raise typer.Exit(1)
+    
+    try:
+        if template:
+            # 使用预定义模板
+            result = init_workflow(
+                workflow_dir=output_dir,
+                template=template,
+                name=name,
+                force=force
+            )
+        else:
+            # 创建自定义工作流
+            task_list = [task.strip() for task in tasks.split(',')]
+            result = init_workflow(
+                workflow_dir=output_dir,
+                name=name,
+                tasks=task_list,
+                description=description,
+                force=force
+            )
+        
+        # 显示结果
+        for workflow_name, info in result.items():
+            if info['created']:
+                typer.echo(f"✅ 已创建工作流: {workflow_name}")
+                typer.echo(f"   文件路径: {info['path']}")
+                typer.echo(f"   类型: {'模板' if info['type'] == 'template' else '自定义'}")
+            else:
+                typer.echo(f"ℹ️  工作流已存在: {workflow_name}")
+                typer.echo(f"   文件路径: {info['path']}")
+                typer.echo("   使用 --force 强制覆盖")
+                
+    except ValueError as e:
+        typer.echo(f"❌ 参数错误: {e}", err=True)
+        raise typer.Exit(1)
+    except Exception as e:
+        typer.echo(f"❌ 工作流初始化失败: {e}", err=True)
+        raise typer.Exit(1)
+
+
+@app_workflow_init.command("status")
+def workflow_init_status(
+    base_path: Optional[Path] = typer.Option(None, "--path", "-p", help="基础路径")
+) -> None:
+    """检查工作流目录和文件状态。"""
+    if base_path is None:
+        base_path = Path.cwd()
+    
+    status = get_workflow_status(base_path)
+    
+    typer.echo(f"工作流状态 (基础路径: {base_path}):")
+    
+    # 检查工作流目录
+    if status['workflow_dir']:
+        typer.echo("  ✅ workflow/ 目录: 存在")
+    else:
+        typer.echo("  ❌ workflow/ 目录: 不存在")
+    
+    # 检查工作流文件
+    workflows = status.get('workflows', {})
+    if workflows:
+        typer.echo(f"  📋 工作流文件 ({len(workflows)} 个):")
+        for workflow_name in workflows:
+            typer.echo(f"    • {workflow_name}.json")
+    else:
+        typer.echo("  📋 工作流文件: 无")
 
 
 if __name__ == "__main__":

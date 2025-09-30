@@ -30,6 +30,14 @@ COMMAND_CATEGORIES = {
         "/workflow info <name>": "显示工作流详细信息",
         "/workflow run-by-name <name>": "根据名称运行工作流",
     },
+    "Workflow Initialization": {
+        "/workflow-init list-templates": "列出所有可用的工作流模板",
+        "/workflow-init list-tasks": "列出所有可用的任务",
+        "/workflow-init template-info <name>": "显示模板详细信息",
+        "/workflow-init init --template <name>": "使用模板初始化工作流",
+        "/workflow-init init --name <name> --tasks <tasks>": "创建自定义工作流",
+        "/workflow-init status": "检查工作流目录状态",
+    },
     "Configuration": {
         "/config init": "初始化配置文件",
         "/config status": "检查配置状态",
@@ -47,6 +55,9 @@ COMMAND_CATEGORIES = {
 EXECUTABLE_COMMANDS = {
     "/task list",
     "/workflow list",
+    "/workflow-init list-templates",
+    "/workflow-init list-tasks", 
+    "/workflow-init status",
     "/events watch",
     "/help",
     "/exit"
