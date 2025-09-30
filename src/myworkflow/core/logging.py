@@ -3,7 +3,6 @@ from __future__ import annotations
 import logging
 from logging import Formatter, Handler, LogRecord
 
-
 DEFAULT_LOG_FORMAT = "[%(asctime)s] %(levelname)s %(name)s: %(message)s"
 
 

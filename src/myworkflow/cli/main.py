@@ -11,13 +11,10 @@ from pydantic import ValidationError
 from watchdog.events import FileSystemEvent
 
 from ..bootstrap import Bootstrapper, bootstrap
+from ..core.config_init import get_config_status, init_config
 from ..core.task_spec import TaskExecutionResult
 from ..core.workflow import WorkflowStep
 from ..events.listener import EventListener, EventSpec
-import shlex
-
-from ..core.config_init import init_config, get_config_status, auto_init_missing_configs
-
 
 app = typer.Typer(help="Integrated workflow CLI")
 app_task = typer.Typer(help="Work with individual tasks")
@@ -268,14 +265,24 @@ def config_init(
     typer.echo(f"正在初始化配置文件到: {base_path}")
     
     try:
-        created_files = init_config(base_path / "configs", force=force)
+        config_results = init_config(base_path / "configs", force=force)
+        
+        # 检查是否有文件被创建
+        created_files = {name: info for name, info in config_results.items() if info["created"]}
+        existing_files = {name: info for name, info in config_results.items() if not info["created"]}
         
         if created_files:
             typer.echo("✅ 已创建以下配置文件:")
-            for config_type, file_path in created_files.items():
-                typer.echo(f"  - {config_type}: {file_path}")
-        else:
-            typer.echo("ℹ️  所有配置文件已存在，使用 --force 强制覆盖")
+            for config_name, info in created_files.items():
+                typer.echo(f"  - {config_name}: {info['path']}")
+        
+        if existing_files:
+            if created_files:
+                typer.echo("ℹ️  以下配置文件已存在:")
+            else:
+                typer.echo("ℹ️  所有配置文件已存在，使用 --force 强制覆盖")
+            for config_name, info in existing_files.items():
+                typer.echo(f"  - {config_name}: {info['path']}")
             
     except Exception as e:
         typer.echo(f"❌ 配置初始化失败: {e}", err=True)

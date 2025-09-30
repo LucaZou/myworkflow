@@ -5,13 +5,13 @@ import sys
 from typing import List, Optional
 
 from click.exceptions import ClickException
+from prompt_toolkit import prompt
+from prompt_toolkit.completion import Completer, Completion
+from rich.align import Align
 from rich.console import Console, Group
 from rich.panel import Panel
 from rich.text import Text
-from rich.align import Align
 from typer.main import get_command
-from prompt_toolkit import prompt
-from prompt_toolkit.completion import Completer, Completion
 
 from .main import app
 
@@ -146,7 +146,8 @@ class InteractiveCommandSelector:
 
             # 获取用户输入
             try:
-                import termios, tty
+                import termios
+                import tty
                 fd = sys.stdin.fileno()
                 old_settings = termios.tcgetattr(fd)
 

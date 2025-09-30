@@ -7,11 +7,8 @@ during installation or first run, reducing configuration errors and improving us
 from __future__ import annotations
 
 import json
-import os
 from pathlib import Path
-from typing import Any, Dict, Optional
-
-from .config import Settings
+from typing import Any, Dict, Optional, Tuple
 
 
 def _get_default_task_configs() -> Dict[str, Any]:
@@ -21,15 +18,11 @@ def _get_default_task_configs() -> Dict[str, Any]:
     """
     try:
         from .registry import global_task_registry
-        from .task_spec import TaskParameters
-        from pydantic import Field
-        from pydantic.fields import FieldInfo
         
         # 尝试导入PydanticUndefined，如果失败则使用Ellipsis作为替代
         try:
             from pydantic._internal._utils import PydanticUndefined
         except ImportError:
-            # 在较新版本的pydantic中，可能位置不同
             try:
                 from pydantic.fields import PydanticUndefined
             except ImportError:
@@ -130,36 +123,6 @@ def _get_default_app_config() -> Dict[str, Any]:
         }
     }
 
-DEFAULT_MCP_CONFIG = {
-    "mcpServers": {
-        "filesystem": {
-            "command": "npx",
-            "args": ["-y", "@modelcontextprotocol/server-filesystem", "."]
-        }
-    }
-}
-
-DEFAULT_ENV_CONTENT = """# MyWorkflow Configuration
-# Copy this file to .env and update the values as needed
-
-# LLM Configuration (Optional)
-# MYWORKFLOW_LLM_API_KEY=sk-your-api-key-here
-# MYWORKFLOW_LLM_MODEL=deepseek-chat
-# MYWORKFLOW_LLM_BASE_URL=https://api.deepseek.com/v1
-
-# MCP Configuration (Optional)
-# MYWORKFLOW_MCP_CONFIG=./configs/mcp-config.json
-
-# Application Configuration (Optional)
-# MYWORKFLOW_CONFIG_FILE=./configs/app_config.json
-
-# Event Watching (Optional)
-# MYWORKFLOW_WATCH_PATHS=./src:./docs
-
-# Default Workflow (Optional)
-# MYWORKFLOW_DEFAULT_WORKFLOW=git_analysis_workflow
-"""
-
 
 def ensure_config_directory(base_path: Optional[Path] = None) -> Path:
     """Ensure the configs directory exists."""
@@ -171,85 +134,36 @@ def ensure_config_directory(base_path: Optional[Path] = None) -> Path:
     return config_dir
 
 
-def init_app_config(config_path: Optional[Path] = None, force: bool = False) -> Path:
-    """Initialize app_config.json with default values.
+def init_app_config(config_dir: Path, force: bool = False) -> Tuple[bool, Path]:
+    """初始化应用配置文件。
     
     Args:
-        config_path: Path to the config file. If None, uses ./configs/app_config.json
-        force: If True, overwrites existing file
+        config_dir: 配置目录路径
+        force: 是否强制覆盖已存在的文件
         
     Returns:
-        Path to the created/existing config file
+        Tuple[bool, Path]: (是否创建了新文件, 配置文件路径)
     """
-    if config_path is None:
-        config_dir = ensure_config_directory()
-        config_path = config_dir / "app_config.json"
+    ensure_config_directory(config_dir)
     
-    if config_path.exists() and not force:
-        return config_path
+    config_path = config_dir / "app_config.json"
     
-    # Ensure parent directory exists
-    config_path.parent.mkdir(parents=True, exist_ok=True)
+    # 检查文件是否存在
+    file_existed = config_path.exists()
     
-    # Write default configuration (dynamically generated)
+    if file_existed and not force:
+        return False, config_path
+    
+    # 获取默认配置并写入文件
     default_config = _get_default_app_config()
+    
     with open(config_path, 'w', encoding='utf-8') as f:
         json.dump(default_config, f, indent=2, ensure_ascii=False)
     
-    return config_path
+    return True, config_path
 
 
-def init_mcp_config(config_path: Optional[Path] = None, force: bool = False) -> Path:
-    """Initialize mcp-config.json with default values.
-    
-    Args:
-        config_path: Path to the config file. If None, uses ./configs/mcp-config.json
-        force: If True, overwrites existing file
-        
-    Returns:
-        Path to the created/existing config file
-    """
-    if config_path is None:
-        config_dir = ensure_config_directory()
-        config_path = config_dir / "mcp-config.json"
-    
-    if config_path.exists() and not force:
-        return config_path
-    
-    # Ensure parent directory exists
-    config_path.parent.mkdir(parents=True, exist_ok=True)
-    
-    # Write default configuration
-    with open(config_path, 'w', encoding='utf-8') as f:
-        json.dump(DEFAULT_MCP_CONFIG, f, indent=2, ensure_ascii=False)
-    
-    return config_path
-
-
-def init_env_file(env_path: Optional[Path] = None, force: bool = False) -> Path:
-    """Initialize .env file with default template.
-    
-    Args:
-        env_path: Path to the .env file. If None, uses ./.env
-        force: If True, overwrites existing file
-        
-    Returns:
-        Path to the created/existing .env file
-    """
-    if env_path is None:
-        env_path = Path.cwd() / ".env"
-    
-    if env_path.exists() and not force:
-        return env_path
-    
-    # Write default .env template
-    with open(env_path, 'w', encoding='utf-8') as f:
-        f.write(DEFAULT_ENV_CONTENT)
-    
-    return env_path
-
-
-def init_config(config_dir: Optional[Path] = None, force: bool = False) -> Dict[str, Path]:
+def init_config(config_dir: Optional[Path] = None, force: bool = False) -> Dict[str, Dict[str, Any]]:
     """Initialize configuration files.
     
     Args:
@@ -257,7 +171,8 @@ def init_config(config_dir: Optional[Path] = None, force: bool = False) -> Dict[
         force: If True, overwrites existing files
         
     Returns:
-        Dictionary mapping config names to their paths
+        Dictionary mapping config names to their status and paths
+        Format: {"config_name": {"created": bool, "path": Path}}
     """
     if config_dir is None:
         config_dir = ensure_config_directory()
@@ -265,46 +180,13 @@ def init_config(config_dir: Optional[Path] = None, force: bool = False) -> Dict[
     created_configs = {}
     
     # Initialize app_config.json only
-    app_config_path = init_app_config(config_dir / "app_config.json", force)
-    created_configs["app_config"] = app_config_path
+    was_created, app_config_path = init_app_config(config_dir, force)
+    created_configs["app_config"] = {
+        "created": was_created,
+        "path": app_config_path
+    }
     
     return created_configs
-
-
-def init_all_configs(base_path: Optional[Path] = None, force: bool = False) -> Dict[str, Path]:
-    """Initialize all configuration files.
-    
-    Args:
-        base_path: Base directory for configuration files
-        force: If True, overwrites existing files
-        
-    Returns:
-        Dictionary mapping config type to file path
-    """
-    if base_path is None:
-        base_path = Path.cwd()
-    
-    results = {}
-    
-    # Initialize app config
-    results['app_config'] = init_app_config(
-        base_path / "configs" / "app_config.json", 
-        force=force
-    )
-    
-    # Initialize MCP config
-    results['mcp_config'] = init_mcp_config(
-        base_path / "configs" / "mcp-config.json", 
-        force=force
-    )
-    
-    # Initialize .env file
-    results['env_file'] = init_env_file(
-        base_path / ".env", 
-        force=force
-    )
-    
-    return results
 
 
 def get_config_status(base_path: Optional[Path] = None) -> Dict[str, bool]:
@@ -325,33 +207,3 @@ def get_config_status(base_path: Optional[Path] = None) -> Dict[str, bool]:
         'env_file': (base_path / ".env").exists(),
         'configs_dir': (base_path / "configs").exists(),
     }
-
-
-def auto_init_missing_configs(base_path: Optional[Path] = None) -> Dict[str, Path]:
-    """Automatically initialize any missing configuration files.
-    
-    This function is designed to be called during application startup
-    to ensure all necessary configuration files exist.
-    
-    Args:
-        base_path: Base directory for configuration files
-        
-    Returns:
-        Dictionary of newly created config files
-    """
-    if base_path is None:
-        base_path = Path.cwd()
-    
-    status = get_config_status(base_path)
-    created = {}
-    
-    if not status['app_config']:
-        created['app_config'] = init_app_config(base_path / "configs" / "app_config.json")
-    
-    if not status['mcp_config']:
-        created['mcp_config'] = init_mcp_config(base_path / "configs" / "mcp-config.json")
-    
-    if not status['env_file']:
-        created['env_file'] = init_env_file(base_path / ".env")
-    
-    return created

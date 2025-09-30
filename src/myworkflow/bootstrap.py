@@ -2,8 +2,13 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass
-from typing import Dict, Iterable, Optional
+from typing import Dict, Optional
 
+# Ensure built-in tasks are registered early
+from .core import (
+    specialized_tasks,  # noqa: F401
+    tasks,  # noqa: F401
+)
 from .core.config import Settings
 from .core.logging import configure_logging
 from .core.registry import TaskRegistry, global_task_registry
@@ -11,10 +16,6 @@ from .core.task_spec import TaskContext
 from .core.workflow import WorkflowDefinition, WorkflowOrchestrator, WorkflowStep
 from .integrations.llm import BaseLLMClient, IntentPrediction, build_llm_client
 from .integrations.mcp import MCPIntegrationError, MCPTask, MCPToolRunner
-
-# Ensure built-in tasks are registered early
-from .core import tasks  # noqa: F401
-from .core import specialized_tasks  # noqa: F401
 
 
 @dataclass(slots=True)
