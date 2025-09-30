@@ -92,7 +92,28 @@ uv run myworkflow task run echo -p text="你好，世界"
 uv run myworkflow interpret "执行 echo 输出你好" --execute --auto-confirm
 ```
 
-串行工作流示例：
+### 工作流管理
+
+列出所有可用工作流：
+
+```bash
+uv run myworkflow workflow list
+```
+
+查看工作流详细信息：
+
+```bash
+uv run myworkflow workflow info git_log_notify
+```
+
+按名称执行工作流：
+
+```bash
+uv run myworkflow workflow run-by-name git_log_notify
+uv run myworkflow workflow run-by-name multi_branch_git_log
+```
+
+串行工作流示例（传统方式）：
 
 ```bash
 uv run myworkflow workflow run echo shell --parameters workflow.json
@@ -104,7 +125,55 @@ uv run myworkflow workflow run echo shell --parameters workflow.json
 uv run myworkflow task run git_log_analysis --repository-path . --format oneline
 ```
 
-`workflow.json` 示例：
+### 工作流配置文件
+
+新的工作流配置格式支持丰富的元数据和步骤定义。将配置文件放在 `workflow/` 目录下：
+
+```json
+{
+  "name": "git_log_notify",
+  "version": "1.0.0",
+  "description": "获取Git日志并发送桌面通知",
+  "author": "MyWorkflow",
+  "tags": ["git", "notification", "log"],
+  "entry_step": "git_command",
+  "steps": {
+    "git_command": {
+      "task": "git_command",
+      "description": "获取最近10条Git提交日志",
+      "next": "write_file",
+      "parameters": {
+        "command": "log",
+        "args": ["--oneline", "-10"]
+      }
+    },
+    "write_file": {
+      "task": "write_file",
+      "description": "将Git日志保存到临时文件",
+      "next": "desktop_notification",
+      "parameters": {
+        "file_path": "/tmp/git-log.txt",
+        "content": "{{git_command.output}}",
+        "mode": "w"
+      }
+    },
+    "desktop_notification": {
+      "task": "desktop_notification",
+      "description": "发送包含Git日志内容的桌面通知",
+      "parameters": {
+        "title": "Git Log 完成",
+        "message": "Git 日志已保存到 /tmp/git-log.txt\n{{git_command.output}}"
+      }
+    }
+  },
+  "timeout": 300,
+  "environment": {},
+  "variables": {},
+  "metadata": {}
+}
+```
+
+传统 `workflow.json` 参数文件示例：
 
 ```json
 {
@@ -147,6 +216,14 @@ mw
 ╭─[MyWorkflow]
 ╰─➤ /task run echo -p text="你好，世界"
 # 按 Enter 执行
+
+# 工作流相关命令
+╭─[MyWorkflow]
+╰─➤ /workflow list       # 列出所有工作流
+╭─[MyWorkflow]
+╰─➤ /workflow info git_log_notify  # 查看工作流详情
+╭─[MyWorkflow]
+╰─➤ /workflow run-by-name git_log_notify  # 执行工作流
 ```
 
 所有运行时配置均来源于 `.env`，如需启用 MCP 工具，请确保 `.env` 中的

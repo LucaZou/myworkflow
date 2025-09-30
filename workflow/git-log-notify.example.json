@@ -1,22 +1,56 @@
 {
-  "git_command": {
-    "args": ["log", "--oneline", "-10"],
-    "cwd": ".",
-    "check": true
+  "name": "git_log_notify",
+  "version": "1.0.0",
+  "description": "获取Git日志并发送桌面通知",
+  "author": "MyWorkflow",
+  "tags": ["git", "notification", "log"],
+  "entry_step": "git_command",
+  "steps": {
+    "git_command": {
+      "task_name": "git_command",
+      "next_steps": ["write_file"],
+      "description": "获取最近10条Git提交日志",
+      "parameters": {
+        "args": ["log", "--oneline", "-10"],
+        "cwd": ".",
+        "check": true
+      },
+      "timeout": 30.0,
+      "retry_count": 1
+    },
+    "write_file": {
+      "task_name": "write_file",
+      "next_steps": ["desktop_notification"],
+      "description": "将Git日志保存到临时文件",
+      "parameters": {
+        "path": "/tmp/git-log.txt",
+        "content_from_task": "git_command",
+        "content_key": "stdout",
+        "append": false,
+        "ensure_parent": true
+      },
+      "timeout": 10.0
+    },
+    "desktop_notification": {
+      "task_name": "desktop_notification",
+      "next_steps": [],
+      "description": "发送包含Git日志内容的桌面通知",
+      "parameters": {
+        "title": "Git Log 完成",
+        "message": "Git 日志已保存到 /tmp/git-log.txt",
+        "timeout": 5000,
+        "urgency": "normal",
+        "content_from_task": "git_command",
+        "content_key": "stdout"
+      }
+    }
   },
-  "write_file": {
-    "path": "/tmp/git-log.txt",
-    "content_from_task": "git_command",
-    "content_key": "stdout",
-    "append": false,
-    "ensure_parent": true
+  "timeout": 60.0,
+  "environment": {},
+  "variables": {
+    "output_path": "/tmp/git-log.txt",
+    "log_count": 10
   },
-  "desktop_notification": {
-    "title": "Git Log 完成",
-    "message": "Git 日志已保存到 /tmp/git-log.txt",
-    "timeout": 5000,
-    "urgency": "normal",
-    "content_from_task": "git_command",
-    "content_key": "stdout"
-  }
+  "created_at": "2024-01-20T10:00:00Z",
+  "updated_at": "2024-01-20T10:00:00Z"
 }

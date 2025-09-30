@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Dict, Optional
 
 # Ensure built-in tasks are registered early
@@ -14,6 +15,7 @@ from .core.logging import configure_logging
 from .core.registry import TaskRegistry, global_task_registry
 from .core.task_spec import TaskContext
 from .core.workflow import WorkflowDefinition, WorkflowOrchestrator, WorkflowStep
+from .core.workflow_config import WorkflowRegistry
 from .integrations.llm import BaseLLMClient, IntentPrediction, build_llm_client
 from .integrations.mcp import MCPIntegrationError, MCPTask, MCPToolRunner
 
@@ -29,6 +31,7 @@ class Bootstrapper:
     settings: Settings
     registry: TaskRegistry
     orchestrator: WorkflowOrchestrator
+    workflow_registry: WorkflowRegistry
     llm_client: BaseLLMClient
     mcp_runner: Optional[MCPToolRunner]
 
@@ -40,6 +43,14 @@ class Bootstrapper:
 
         registry = global_task_registry
         orchestrator = WorkflowOrchestrator(registry)
+        
+        # Initialize workflow registry and load workflows from directory
+        workflow_registry = WorkflowRegistry()
+        workflow_dir = Path("workflow")
+        if workflow_dir.exists():
+            workflow_registry.load_from_directory(workflow_dir)
+            logger.info(f"Loaded {len(workflow_registry.workflows)} workflows from {workflow_dir}")
+        
         llm_client = build_llm_client(
             api_key=settings.llm_api_key,
             model=settings.llm_model,
@@ -67,6 +78,7 @@ class Bootstrapper:
             settings=settings,
             registry=registry,
             orchestrator=orchestrator,
+            workflow_registry=workflow_registry,
             llm_client=llm_client,
             mcp_runner=mcp_runner,
         )
@@ -107,6 +119,25 @@ class Bootstrapper:
             entry_step=entry,
             steps=steps,
         )
+        result_state = self.orchestrator.run(
+            definition,
+            context=self.build_context(),
+            parameters=parameters,
+        )
+        return {
+            "results": result_state.get("results", {}),
+            "last_result": result_state.get("last_result"),
+        }
+
+    def run_workflow_by_name(self, name: str) -> Dict[str, object]:
+        """Execute a workflow by its registered name.
+
+        根据注册的工作流名称执行工作流。
+        """
+        config = self.workflow_registry.get(name)
+        definition = config.to_workflow_definition()
+        parameters = config.get_step_parameters()
+        
         result_state = self.orchestrator.run(
             definition,
             context=self.build_context(),

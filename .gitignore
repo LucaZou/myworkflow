@@ -3,6 +3,9 @@
 .env
 configs/*.json
 !configs/*.example.json
+workflow/*.json
+!workflow/*.example.json
 logs/
 reference
 *.egg-info/
+.ruff_cache/

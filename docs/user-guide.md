@@ -117,6 +117,194 @@ MYWORKFLOW_CONFIG_FILE=./configs/app_config.json # 应用配置文件
 }
 ```
 
+## 📋 工作流管理
+
+### 工作流概述
+
+MyWorkflow 支持两种工作流定义方式：
+1. **新格式配置文件**：丰富的元数据和步骤定义（推荐）
+2. **传统参数文件**：简单的任务参数映射
+
+### 工作流基本操作
+
+#### 列出所有工作流
+```bash
+myworkflow workflow list
+```
+
+#### 查看工作流详情
+```bash
+myworkflow workflow info <workflow_name>
+```
+
+#### 按名称执行工作流
+```bash
+myworkflow workflow run-by-name <workflow_name>
+```
+
+#### 传统方式执行工作流
+```bash
+myworkflow workflow run task1 task2 --parameters workflow.json
+```
+
+### 新格式工作流配置
+
+在 `workflow/` 目录下创建工作流配置文件：
+
+```json
+{
+  "name": "git_log_notify",
+  "version": "1.0.0",
+  "description": "获取Git日志并发送桌面通知",
+  "author": "MyWorkflow",
+  "tags": ["git", "notification", "log"],
+  "entry_step": "git_command",
+  "steps": {
+    "git_command": {
+      "task": "git_command",
+      "description": "获取最近10条Git提交日志",
+      "next": "write_file",
+      "parameters": {
+        "command": "log",
+        "args": ["--oneline", "-10"]
+      }
+    },
+    "write_file": {
+      "task": "write_file",
+      "description": "将Git日志保存到临时文件",
+      "next": "desktop_notification",
+      "parameters": {
+        "file_path": "/tmp/git-log.txt",
+        "content": "{{git_command.output}}",
+        "mode": "w"
+      }
+    },
+    "desktop_notification": {
+      "task": "desktop_notification",
+      "description": "发送包含Git日志内容的桌面通知",
+      "parameters": {
+        "title": "Git Log 完成",
+        "message": "Git 日志已保存到 /tmp/git-log.txt\n{{git_command.output}}"
+      }
+    }
+  },
+  "timeout": 300,
+  "environment": {
+    "GIT_PAGER": "cat"
+  },
+  "variables": {
+    "log_file_path": "/tmp/git-log.txt"
+  },
+  "metadata": {
+    "created_at": "2024-01-01",
+    "updated_at": "2024-01-01"
+  }
+}
+```
+
+#### 配置文件字段说明
+
+- **name**: 工作流唯一标识符
+- **version**: 版本号
+- **description**: 工作流描述
+- **author**: 作者信息
+- **tags**: 标签列表，便于分类
+- **entry_step**: 入口步骤名称
+- **steps**: 步骤定义对象
+  - **task**: 要执行的任务名称
+  - **description**: 步骤描述
+  - **next**: 下一个步骤（可选）
+  - **parameters**: 任务参数
+  - **condition**: 执行条件（可选）
+  - **timeout**: 步骤超时时间（可选）
+  - **retry_count**: 重试次数（可选）
+- **timeout**: 全局超时时间
+- **environment**: 环境变量
+- **variables**: 自定义变量
+- **metadata**: 元数据信息
+
+#### 变量引用
+
+在参数中可以引用其他步骤的输出：
+```json
+{
+  "content": "{{previous_step.output}}",
+  "message": "处理完成：{{git_command.output}}"
+}
+```
+
+### 传统格式工作流
+
+创建 `workflow.json` 参数文件：
+```json
+{
+  "echo": {
+    "text": "开始处理"
+  },
+  "git_command": {
+    "command": "log",
+    "args": ["--oneline", "-5"]
+  },
+  "desktop_notification": {
+    "title": "任务完成",
+    "message": "Git 日志处理完成"
+  }
+}
+```
+
+执行传统工作流：
+```bash
+myworkflow workflow run echo git_command desktop_notification --parameters workflow.json
+```
+
+### 工作流示例
+
+#### 示例1：Git 日志通知
+```bash
+# 执行预定义的 git 日志通知工作流
+myworkflow workflow run-by-name git_log_notify
+```
+
+#### 示例2：多分支 Git 分析
+```bash
+# 执行多分支 Git 日志分析工作流
+myworkflow workflow run-by-name multi_branch_git_log
+```
+
+#### 示例3：自定义文件处理工作流
+创建 `file_process.json`：
+```json
+{
+  "name": "file_process",
+  "description": "文件处理工作流",
+  "entry_step": "read_file",
+  "steps": {
+    "read_file": {
+      "task": "read_file",
+      "next": "text_process",
+      "parameters": {
+        "path": "input.txt"
+      }
+    },
+    "text_process": {
+      "task": "text_process",
+      "next": "write_file",
+      "parameters": {
+        "operation": "upper",
+        "text": "{{read_file.content}}"
+      }
+    },
+    "write_file": {
+      "task": "write_file",
+      "parameters": {
+        "path": "output.txt",
+        "content": "{{text_process.result}}"
+      }
+    }
+  }
+}
+```
+
 ## 🎯 基本用法
 
 ### CLI 命令

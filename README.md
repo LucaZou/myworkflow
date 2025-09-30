@@ -95,9 +95,97 @@ Interactive shell tips:
 uv run myworkflow task list
 uv run myworkflow task run echo -p text="Hello"
 uv run myworkflow interpret "Run echo with text hello" --execute
-uv run myworkflow workflow run echo shell --parameters workflow.json
-uv run myworkflow task run git_log_analysis --repository-path . --format oneline
 uv run myworkflow events watch --path .
+```
+
+### Workflow Management
+
+List all available workflows:
+
+```bash
+uv run myworkflow workflow list
+```
+
+View workflow details:
+
+```bash
+uv run myworkflow workflow info git_log_notify
+```
+
+Execute workflow by name:
+
+```bash
+uv run myworkflow workflow run-by-name git_log_notify
+uv run myworkflow workflow run-by-name multi_branch_git_log
+```
+
+Sequential workflow example (traditional approach):
+
+```bash
+uv run myworkflow workflow run echo shell --parameters workflow.json
+```
+
+Export Git commit history:
+
+```bash
+uv run myworkflow task run git_log_analysis --repository-path . --format oneline
+```
+
+### Workflow Configuration Files
+
+The new workflow configuration format supports rich metadata and step definitions. Place configuration files in the `workflow/` directory:
+
+```json
+{
+  "name": "git_log_notify",
+  "version": "1.0.0",
+  "description": "Get Git log and send desktop notification",
+  "author": "MyWorkflow",
+  "tags": ["git", "notification", "log"],
+  "entry_step": "git_command",
+  "steps": {
+    "git_command": {
+      "task": "git_command",
+      "description": "Get the last 10 Git commit logs",
+      "next": "write_file",
+      "parameters": {
+        "command": "log",
+        "args": ["--oneline", "-10"]
+      }
+    },
+    "write_file": {
+      "task": "write_file",
+      "description": "Save Git log to temporary file",
+      "next": "desktop_notification",
+      "parameters": {
+        "file_path": "/tmp/git-log.txt",
+        "content": "{{git_command.output}}",
+        "mode": "w"
+      }
+    },
+    "desktop_notification": {
+      "task": "desktop_notification",
+      "description": "Send desktop notification with Git log content",
+      "parameters": {
+        "title": "Git Log Complete",
+        "message": "Git log saved to /tmp/git-log.txt\n{{git_command.output}}"
+      }
+    }
+  },
+  "timeout": 300,
+  "environment": {},
+  "variables": {},
+  "metadata": {}
+}
+```
+
+Traditional `workflow.json` parameter file example:
+
+```json
+{
+  "echo": {"text": "Hello"},
+  "shell": {"command": ["echo", "World"]}
+}
 ```
 
 ### Interactive Shell with Enhanced Command Selection
@@ -127,9 +215,17 @@ mw
 ╭─[MyWorkflow]
 ╰─➤ /task run echo -p text="Hello World"
 # Press Enter to execute
+
+# Workflow related commands
+╭─[MyWorkflow]
+╰─➤ /workflow list       # List all workflows
+╭─[MyWorkflow]
+╰─➤ /workflow info git_log_notify  # View workflow details
+╭─[MyWorkflow]
+╰─➤ /workflow run-by-name git_log_notify  # Execute workflow
 ```
 
-Create `workflow.json` containing per-task parameters:
+Create traditional `workflow.json` containing per-task parameters:
 
 ```json
 {

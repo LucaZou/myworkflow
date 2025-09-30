@@ -26,6 +26,9 @@ COMMAND_CATEGORIES = {
     },
     "Workflow Operations": {
         "/workflow run <tasks...>": "运行工作流序列",
+        "/workflow list": "列出所有可用的工作流",
+        "/workflow info <name>": "显示工作流详细信息",
+        "/workflow run-by-name <name>": "根据名称运行工作流",
     },
     "Configuration": {
         "/config init": "初始化配置文件",
@@ -43,6 +46,7 @@ COMMAND_CATEGORIES = {
 # 可执行命令（无需额外参数）
 EXECUTABLE_COMMANDS = {
     "/task list",
+    "/workflow list",
     "/events watch",
     "/help",
     "/exit"

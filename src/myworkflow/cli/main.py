@@ -222,6 +222,78 @@ def run_workflow(
     typer.echo(json.dumps(result, indent=2, default=str, ensure_ascii=False))
 
 
+@app_workflow.command("list")
+def list_workflows() -> None:
+    """List all available workflows.
+
+    列出所有可用的工作流。
+    """
+    bs = get_bootstrapper()
+    workflows = bs.workflow_registry.list_workflows()
+    
+    if not workflows:
+        typer.secho("No workflows found", fg=typer.colors.YELLOW)
+        return
+    
+    typer.secho("Available workflows:", fg=typer.colors.GREEN, bold=True)
+    for name in sorted(workflows):
+        config = bs.workflow_registry.get(name)
+        typer.echo(f"  {name}: {config.description}")
+
+
+@app_workflow.command("info")
+def workflow_info(
+    name: str = typer.Argument(..., help="Workflow name")
+) -> None:
+    """Show detailed information about a workflow.
+
+    显示工作流的详细信息。
+    """
+    bs = get_bootstrapper()
+    try:
+        config = bs.workflow_registry.get(name)
+        
+        typer.secho(f"Workflow: {config.name}", fg=typer.colors.GREEN, bold=True)
+        typer.echo(f"Description: {config.description}")
+        typer.echo(f"Version: {config.version}")
+        if config.author:
+            typer.echo(f"Author: {config.author}")
+        if config.tags:
+            typer.echo(f"Tags: {', '.join(config.tags)}")
+        
+        typer.secho("\nSteps:", fg=typer.colors.BLUE, bold=True)
+        for step_name, step_config in config.steps.items():
+            typer.echo(f"  {step_name}:")
+            typer.echo(f"    Task: {step_config.task_name}")
+            typer.echo(f"    Description: {step_config.description}")
+            if step_config.next_steps:
+                typer.echo(f"    Next: {', '.join(step_config.next_steps)}")
+        
+    except KeyError:
+        typer.secho(f"Workflow '{name}' not found", fg=typer.colors.RED)
+        raise typer.Exit(code=1)
+
+
+@app_workflow.command("run-by-name")
+def run_workflow_by_name(
+    name: str = typer.Argument(..., help="Workflow name to run")
+) -> None:
+    """Run a workflow by its registered name.
+
+    根据注册的工作流名称运行工作流。
+    """
+    bs = get_bootstrapper()
+    try:
+        result = bs.run_workflow_by_name(name)
+        typer.echo(json.dumps(result, indent=2, default=str, ensure_ascii=False))
+    except KeyError:
+        typer.secho(f"Workflow '{name}' not found", fg=typer.colors.RED)
+        raise typer.Exit(code=1)
+    except Exception as exc:
+        typer.secho(f"Workflow execution failed: {exc}", fg=typer.colors.RED)
+        raise typer.Exit(code=2) from exc
+
+
 @app_events.command("watch")
 def watch_events(
     path: Path = typer.Option(Path.cwd(), help="Path to watch for events"),

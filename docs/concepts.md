@@ -458,6 +458,208 @@ class TaskAResult(TypedDict):
 result = {"data": some_data, "more": other_data}  # 结构不清晰
 ```
 
+## 工作流配置格式
+
+### 新格式配置文件
+
+MyWorkflow 引入了新的工作流配置格式，支持丰富的元数据和步骤定义。配置文件采用 JSON 格式，包含以下主要部分：
+
+#### 配置文件结构
+
+```json
+{
+  "name": "workflow_name",
+  "version": "1.0.0",
+  "description": "工作流描述",
+  "author": "作者信息",
+  "tags": ["标签1", "标签2"],
+  "entry_step": "入口步骤名称",
+  "steps": {
+    "步骤名称": {
+      "task": "任务名称",
+      "description": "步骤描述",
+      "next": "下一步骤",
+      "parameters": {},
+      "condition": "执行条件",
+      "timeout": 60,
+      "retry_count": 3
+    }
+  },
+  "timeout": 300,
+  "environment": {},
+  "variables": {},
+  "metadata": {}
+}
+```
+
+#### 字段详细说明
+
+**元数据字段**：
+- `name`: 工作流唯一标识符，用于命令行调用
+- `version`: 版本号，遵循语义化版本规范
+- `description`: 工作流功能描述
+- `author`: 作者信息
+- `tags`: 标签数组，用于分类和搜索
+
+**执行控制**：
+- `entry_step`: 工作流入口步骤名称
+- `timeout`: 全局超时时间（秒）
+- `environment`: 环境变量设置
+- `variables`: 自定义变量定义
+- `metadata`: 额外元数据信息
+
+**步骤定义**：
+- `task`: 要执行的任务名称（必须是已注册的任务）
+- `description`: 步骤功能描述
+- `next`: 下一个步骤名称（可选，支持字符串或数组）
+- `parameters`: 任务参数对象
+- `condition`: 执行条件表达式（可选）
+- `timeout`: 步骤级超时时间（可选）
+- `retry_count`: 失败重试次数（可选）
+
+#### 变量引用机制
+
+在参数中可以引用其他步骤的输出结果：
+
+```json
+{
+  "steps": {
+    "git_command": {
+      "task": "git_command",
+      "parameters": {
+        "command": "log",
+        "args": ["--oneline", "-10"]
+      }
+    },
+    "write_file": {
+      "task": "write_file",
+      "parameters": {
+        "file_path": "/tmp/git-log.txt",
+        "content": "{{git_command.output}}",
+        "mode": "w"
+      }
+    },
+    "notification": {
+      "task": "desktop_notification",
+      "parameters": {
+        "title": "Git Log 完成",
+        "message": "处理了 {{git_command.output}} 的内容"
+      }
+    }
+  }
+}
+```
+
+**引用语法**：
+- `{{step_name.output}}`: 引用指定步骤的输出
+- `{{step_name.data.field}}`: 引用步骤输出数据的特定字段
+- `{{variables.var_name}}`: 引用自定义变量
+
+#### 配置文件示例
+
+**简单顺序工作流**：
+```json
+{
+  "name": "simple_sequence",
+  "version": "1.0.0",
+  "description": "简单的顺序执行工作流",
+  "entry_step": "step1",
+  "steps": {
+    "step1": {
+      "task": "echo",
+      "description": "输出开始消息",
+      "next": "step2",
+      "parameters": {
+        "text": "工作流开始"
+      }
+    },
+    "step2": {
+      "task": "shell",
+      "description": "执行系统命令",
+      "parameters": {
+        "command": ["date"]
+      }
+    }
+  }
+}
+```
+
+**条件分支工作流**：
+```json
+{
+  "name": "conditional_workflow",
+  "version": "1.0.0",
+  "description": "基于条件的分支工作流",
+  "entry_step": "check_condition",
+  "steps": {
+    "check_condition": {
+      "task": "shell",
+      "description": "检查条件",
+      "next": ["path_a", "path_b"],
+      "parameters": {
+        "command": ["test", "-f", "/tmp/flag.txt"]
+      }
+    },
+    "path_a": {
+      "task": "echo",
+      "description": "条件为真时执行",
+      "condition": "{{check_condition.success}}",
+      "parameters": {
+        "text": "文件存在"
+      }
+    },
+    "path_b": {
+      "task": "echo",
+      "description": "条件为假时执行",
+      "condition": "not {{check_condition.success}}",
+      "parameters": {
+        "text": "文件不存在"
+      }
+    }
+  }
+}
+```
+
+### 传统格式兼容性
+
+系统仍然支持传统的参数文件格式，用于向后兼容：
+
+```json
+{
+  "task1": {
+    "parameter1": "value1",
+    "parameter2": "value2"
+  },
+  "task2": {
+    "parameter1": "value1"
+  }
+}
+```
+
+### 配置文件管理
+
+**文件位置**：
+- 新格式配置文件放置在 `workflow/` 目录下
+- 文件名即为工作流名称（不含扩展名）
+- 支持 `.json` 扩展名
+
+**动态加载**：
+- 系统启动时自动扫描 `workflow/` 目录
+- 支持热加载，无需重启即可识别新配置
+- 通过 `WorkflowRegistry` 管理所有工作流配置
+
+**命令行操作**：
+```bash
+# 列出所有工作流
+myworkflow workflow list
+
+# 查看工作流详情
+myworkflow workflow info <workflow_name>
+
+# 执行工作流
+myworkflow workflow run-by-name <workflow_name>
+```
+
 ## 总结
 
 任务和工作流是 MyWorkflow CLI 的两个核心概念：

@@ -108,13 +108,155 @@ Event Handling
 
 ### 命令分类显示
 - **Task Management**: 任务管理相关命令
-- **Workflow Operations**: 工作流操作命令
+- **Workflow Operations**: 工作流操作命令（包含新的工作流管理功能）
 - **Event Handling**: 事件处理命令
 - **System**: 系统命令
 
 ### 智能标识
 - ⚡ 可直接执行的命令
 - 📝 需要额外参数的命令
+
+## 🆕 新增工作流管理功能
+
+### 工作流命令演示
+
+#### 1. 列出所有工作流
+```bash
+# 命令行方式
+myworkflow workflow list
+
+# 交互式方式
+╭─[MyWorkflow]
+╰─➤ /workflow list
+```
+
+**输出示例**：
+```
+可用工作流:
+1. git_log_notify (v1.0.0) - Git 日志分析和桌面通知工作流
+   作者: MyWorkflow Team
+   标签: git, notification, analysis
+
+2. multi_branch_git_log (v1.0.0) - 多分支 Git 日志分析工作流
+   作者: MyWorkflow Team
+   标签: git, multi-branch, analysis
+```
+
+#### 2. 查看工作流详情
+```bash
+# 命令行方式
+myworkflow workflow info git_log_notify
+
+# 交互式方式
+╭─[MyWorkflow]
+╰─➤ /workflow info git_log_notify
+```
+
+**输出示例**：
+```
+工作流详情: git_log_notify
+版本: 1.0.0
+描述: Git 日志分析和桌面通知工作流
+作者: MyWorkflow Team
+标签: git, notification, analysis
+
+步骤详情:
+1. git_command (git_command)
+   描述: 获取 Git 日志
+   下一步: write_file
+
+2. write_file (write_file)
+   描述: 保存日志到文件
+   下一步: notification
+
+3. notification (desktop_notification)
+   描述: 显示桌面通知
+   下一步: 无
+```
+
+#### 3. 执行工作流
+```bash
+# 命令行方式
+myworkflow workflow run-by-name git_log_notify
+
+# 交互式方式
+╭─[MyWorkflow]
+╰─➤ /workflow run-by-name git_log_notify
+```
+
+**执行过程示例**：
+```
+开始执行工作流: git_log_notify
+✓ 步骤 git_command 执行成功
+✓ 步骤 write_file 执行成功  
+✓ 步骤 notification 执行成功
+工作流执行完成
+```
+
+### 新格式工作流配置示例
+
+#### 完整工作流配置
+```json
+{
+  "name": "git_log_notify",
+  "version": "1.0.0",
+  "description": "Git 日志分析和桌面通知工作流",
+  "author": "MyWorkflow Team",
+  "tags": ["git", "notification", "analysis"],
+  "entry_step": "git_command",
+  "steps": {
+    "git_command": {
+      "task": "git_command",
+      "description": "获取 Git 日志",
+      "next": "write_file",
+      "parameters": {
+        "command": "log",
+        "args": ["--oneline", "-10"]
+      }
+    },
+    "write_file": {
+      "task": "write_file",
+      "description": "保存日志到文件",
+      "next": "notification",
+      "parameters": {
+        "file_path": "/tmp/git-log.txt",
+        "content": "{{git_command.output}}",
+        "mode": "w"
+      }
+    },
+    "notification": {
+      "task": "desktop_notification",
+      "description": "显示桌面通知",
+      "parameters": {
+        "title": "Git Log 完成",
+        "message": "Git 日志已保存到 /tmp/git-log.txt\n\n内容预览:\n{{git_command.output}}"
+      }
+    }
+  },
+  "timeout": 300
+}
+```
+
+#### 交互式命令选择器中的工作流命令
+
+```
+命令选择器 - 使用 ↑↓ 导航，Tab 填入，Enter 执行，Esc 取消
+
+Task Management
+  /task list           ⚡
+  /task run <name>     📝
+
+Workflow Operations
+▶ /workflow list       ⚡  # 新增：列出所有工作流
+  /workflow info <name> 📝  # 新增：查看工作流详情
+  /workflow run-by-name <name> 📝  # 新增：按名称执行工作流
+  /workflow run <tasks...> 📝
+
+Event Handling
+  /events watch        ⚡
+
+过滤器: 无 | ↑↓ 导航 | Tab 填入 | Enter 执行 | Esc 取消 | 输入字符过滤
+```
 
 ## 🔧 技术实现
 
