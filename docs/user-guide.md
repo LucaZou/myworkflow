@@ -119,6 +119,73 @@ MYWORKFLOW_CONFIG_FILE=./configs/app_config.json # 应用配置文件
 
 ## 📋 工作流管理
 
+### 工作流模板初始化
+
+MyWorkflow 提供了便捷的工作流模板初始化功能，让您可以快速创建新的工作流文件：
+
+#### 查看可用模板
+
+```bash
+# 列出所有可用的工作流模板
+myworkflow workflow-init list-templates
+
+# 查看特定模板的详细信息
+myworkflow workflow-init template-info simple_sequence
+```
+
+#### 从模板创建工作流
+
+```bash
+# 使用模板创建工作流
+myworkflow workflow-init init --template simple_sequence --name my-workflow
+
+# 创建工作流到指定目录
+myworkflow workflow-init init --template git_workflow --name git-analysis --output-dir custom/
+```
+
+#### 创建自定义工作流
+
+```bash
+# 列出所有可用任务
+myworkflow workflow-init list-tasks
+
+# 使用指定任务创建自定义工作流
+myworkflow workflow-init init --name custom-workflow --tasks echo,shell,git_command
+
+# 创建包含多个任务的复杂工作流
+myworkflow workflow-init init --name file-processor --tasks read_file,json_process,write_file
+```
+
+#### 检查工作流状态
+
+```bash
+# 检查工作流目录和文件状态
+myworkflow workflow-init status
+```
+
+#### 可用模板
+
+- **simple_sequence**: 基础顺序执行工作流，适合简单的任务链
+- **git_workflow**: Git 操作工作流模板，包含常用的 Git 命令和日志处理
+- **file_processing**: 文件处理工作流模板，适合文件读取、处理和写入操作
+
+#### 模板使用示例
+
+1. **创建简单的通知工作流**：
+   ```bash
+   myworkflow workflow-init init --template simple_sequence --name daily-notification
+   ```
+
+2. **创建 Git 分析工作流**：
+   ```bash
+   myworkflow workflow-init init --template git_workflow --name git-analysis
+   ```
+
+3. **创建自定义数据处理工作流**：
+   ```bash
+   myworkflow workflow-init init --name data-processor --tasks read_file,csv_process,write_file
+   ```
+
 ### 工作流概述
 
 MyWorkflow 支持两种工作流定义方式：

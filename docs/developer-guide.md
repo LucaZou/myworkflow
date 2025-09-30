@@ -638,6 +638,280 @@ def mcp_enhanced_task(context: TaskContext, params: MCPTaskParameters) -> TaskEx
         )
 ```
 
+## 🚀 工作流初始化功能开发
+
+### 功能概述
+
+工作流初始化功能提供了一套完整的工作流模板管理和快速初始化系统，包括：
+
+- **模板管理**：预定义的工作流模板，支持参数化配置
+- **CLI 命令**：命令行工具用于列出模板、查看详情、初始化工作流
+- **交互式支持**：在交互式 CLI 中支持工作流初始化命令
+- **自定义工作流**：基于任务列表快速创建自定义工作流
+
+### 核心组件
+
+#### 1. 工作流模板系统
+
+模板定义位于 `src/myworkflow/core/workflow_init.py`：
+
+```python
+from dataclasses import dataclass
+from typing import Dict, List, Any, Optional
+from pathlib import Path
+
+@dataclass
+class WorkflowTemplate:
+    """工作流模板定义"""
+    name: str
+    version: str
+    description: str
+    author: str
+    tags: List[str]
+    steps: List[Dict[str, Any]]
+    variables: Dict[str, Any]
+    metadata: Dict[str, Any]
+
+# 预定义模板
+WORKFLOW_TEMPLATES = {
+    "simple_sequence": WorkflowTemplate(
+        name="Simple Sequence",
+        version="1.0.0",
+        description="简单的顺序执行工作流模板",
+        author="MyWorkflow Team",
+        tags=["basic", "sequence"],
+        steps=[
+            {
+                "name": "start",
+                "task": "echo",
+                "parameters": {"message": "工作流开始执行"},
+                "next": ["end"]
+            },
+            {
+                "name": "end",
+                "task": "echo",
+                "parameters": {"message": "工作流执行完成"}
+            }
+        ],
+        variables={
+            "workflow_name": "simple_workflow",
+            "timeout": 300
+        },
+        metadata={
+            "created_at": "2024-01-01",
+            "complexity": "low"
+        }
+    )
+}
+```
+
+#### 2. CLI 命令实现
+
+CLI 命令集成在 `src/myworkflow/cli/main.py` 中：
+
+```python
+import typer
+from myworkflow.core.workflow_init import (
+    list_templates, list_tasks, get_template_info,
+    init_workflow_from_template, init_custom_workflow,
+    check_workflow_status
+)
+
+app_workflow_init = typer.Typer(help="工作流模板初始化工具")
+
+@app_workflow_init.command("list-templates")
+def cmd_list_templates():
+    """列出所有可用的工作流模板"""
+    templates = list_templates()
+    for template in templates:
+        typer.echo(f"- {template}")
+
+@app_workflow_init.command("init")
+def cmd_init_workflow(
+    template: Optional[str] = typer.Option(None, "--template", "-t", help="模板名称"),
+    name: str = typer.Option(..., "--name", "-n", help="工作流名称"),
+    tasks: Optional[str] = typer.Option(None, "--tasks", help="任务列表（逗号分隔）")
+):
+    """初始化新的工作流"""
+    if template:
+        result = init_workflow_from_template(template, name)
+    elif tasks:
+        task_list = [task.strip() for task in tasks.split(",")]
+        result = init_custom_workflow(name, task_list)
+    else:
+        typer.echo("错误：必须指定 --template 或 --tasks 参数", err=True)
+        raise typer.Exit(1)
+    
+    if result:
+        typer.echo(f"✅ 工作流 '{name}' 创建成功：{result}")
+    else:
+        typer.echo(f"❌ 工作流 '{name}' 创建失败", err=True)
+        raise typer.Exit(1)
+
+# 注册到主应用
+app.add_typer(app_workflow_init, name="workflow-init")
+```
+
+#### 3. 交互式 CLI 集成
+
+在 `src/myworkflow/cli/interactive.py` 中添加命令支持：
+
+```python
+# 命令分类
+COMMAND_CATEGORIES = {
+    "Workflow Initialization": {
+        "list-templates": "列出所有可用的工作流模板",
+        "list-tasks": "列出所有可用的任务",
+        "template-info": "显示指定模板的详细信息",
+        "init": "初始化新的工作流",
+        "status": "检查工作流目录状态"
+    },
+    # ... 其他分类
+}
+
+# 可执行命令
+EXECUTABLE_COMMANDS = [
+    "list-templates", "list-tasks", "status",
+    # ... 其他命令
+]
+```
+
+### 扩展开发指南
+
+#### 添加新的工作流模板
+
+1. **定义模板结构**：
+
+```python
+# 在 WORKFLOW_TEMPLATES 中添加新模板
+"my_custom_template": WorkflowTemplate(
+    name="My Custom Template",
+    version="1.0.0",
+    description="自定义工作流模板",
+    author="Your Name",
+    tags=["custom", "specialized"],
+    steps=[
+        {
+            "name": "setup",
+            "task": "ensure_directory",
+            "parameters": {"path": "{{output_dir}}"},
+            "next": ["process"]
+        },
+        {
+            "name": "process",
+            "task": "custom_task",
+            "parameters": {"input": "{{input_data}}"},
+            "next": ["cleanup"]
+        },
+        {
+            "name": "cleanup",
+            "task": "shell",
+            "parameters": {"command": "echo 'Processing complete'"}
+        }
+    ],
+    variables={
+        "output_dir": "./output",
+        "input_data": "default_input"
+    },
+    metadata={
+        "category": "data_processing",
+        "estimated_time": "5min"
+    }
+)
+```
+
+2. **支持模板参数化**：
+
+```python
+def create_parameterized_template(
+    template_name: str,
+    custom_params: Dict[str, Any]
+) -> WorkflowTemplate:
+    """创建参数化模板"""
+    base_template = WORKFLOW_TEMPLATES[template_name]
+    
+    # 替换变量
+    updated_steps = []
+    for step in base_template.steps:
+        updated_step = step.copy()
+        for key, value in updated_step["parameters"].items():
+            if isinstance(value, str) and value.startswith("{{"):
+                param_name = value.strip("{}")
+                if param_name in custom_params:
+                    updated_step["parameters"][key] = custom_params[param_name]
+        updated_steps.append(updated_step)
+    
+    return WorkflowTemplate(
+        name=base_template.name,
+        version=base_template.version,
+        description=base_template.description,
+        author=base_template.author,
+        tags=base_template.tags,
+        steps=updated_steps,
+        variables={**base_template.variables, **custom_params},
+        metadata=base_template.metadata
+    )
+```
+
+#### 添加新的 CLI 命令
+
+1. **扩展命令组**：
+
+```python
+@app_workflow_init.command("validate")
+def cmd_validate_template(
+    template_file: Path = typer.Argument(..., help="模板文件路径")
+):
+    """验证工作流模板"""
+    try:
+        # 验证逻辑
+        result = validate_workflow_template(template_file)
+        if result.is_valid:
+            typer.echo("✅ 模板验证通过")
+        else:
+            typer.echo(f"❌ 模板验证失败：{result.errors}")
+            raise typer.Exit(1)
+    except Exception as e:
+        typer.echo(f"❌ 验证过程出错：{e}", err=True)
+        raise typer.Exit(1)
+```
+
+2. **更新交互式命令**：
+
+```python
+# 在 COMMAND_CATEGORIES 中添加新命令
+"Workflow Initialization": {
+    # ... 现有命令
+    "validate": "验证工作流模板文件",
+}
+
+# 在 EXECUTABLE_COMMANDS 中添加
+EXECUTABLE_COMMANDS = [
+    # ... 现有命令
+    "validate",
+]
+```
+
+### 最佳实践
+
+1. **模板设计原则**：
+   - 保持模板简洁和可重用
+   - 使用有意义的变量名
+   - 提供清晰的描述和标签
+   - 考虑错误处理和回滚机制
+
+2. **CLI 命令设计**：
+   - 提供清晰的帮助信息
+   - 支持常用的选项和参数
+   - 实现适当的错误处理
+   - 保持命令接口的一致性
+
+3. **扩展性考虑**：
+   - 使用插件化架构支持外部模板
+   - 支持模板继承和组合
+   - 提供模板验证和测试工具
+   - 考虑向后兼容性
+
 ## 🧪 测试开发
 
 ### 单元测试

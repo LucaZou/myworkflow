@@ -47,6 +47,35 @@ uv run myworkflow config status
 uv run myworkflow config auto-init
 ```
 
+## Workflow Template Initialization
+
+Quickly create new workflows from templates or custom task lists:
+
+```bash
+# List available workflow templates
+uv run myworkflow workflow-init list-templates
+
+# List available tasks for custom workflows
+uv run myworkflow workflow-init list-tasks
+
+# View template details
+uv run myworkflow workflow-init template-info simple_sequence
+
+# Initialize workflow from template
+uv run myworkflow workflow-init init --template simple_sequence --name my-workflow
+
+# Create custom workflow with specific tasks
+uv run myworkflow workflow-init init --name custom-workflow --tasks echo,shell,git_command
+
+# Check workflow directory status
+uv run myworkflow workflow-init status
+```
+
+Available templates:
+- **simple_sequence**: Basic sequential execution workflow
+- **git_workflow**: Git operations workflow template  
+- **file_processing**: File processing workflow template
+
 For workflow defaults (e.g., git log output path), copy `configs/app_config.example.json`
 to `configs/app_config.json` (or your own location) and point `MYWORKFLOW_CONFIG_FILE`
 to it. CLI commands read these defaults automatically.
@@ -223,6 +252,12 @@ mw
 ╰─➤ /workflow info git_log_notify  # View workflow details
 ╭─[MyWorkflow]
 ╰─➤ /workflow run-by-name git_log_notify  # Execute workflow
+
+# Workflow initialization commands
+╭─[MyWorkflow]
+╰─➤ /workflow-init list-templates  # List available templates
+╭─[MyWorkflow]
+╰─➤ /workflow-init init --template simple_sequence --name test  # Create from template
 ```
 
 Create traditional `workflow.json` containing per-task parameters:

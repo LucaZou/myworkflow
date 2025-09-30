@@ -36,6 +36,50 @@ MYWORKFLOW_CONFIG_FILE=./configs/app_config.json
 `configs/app_config.example.json` 并在 `.env` 中通过 `MYWORKFLOW_CONFIG_FILE`
 指向该文件，CLI 命令会自动读取配置。
 
+## 配置管理
+
+自动初始化配置文件：
+
+```bash
+# 初始化所有配置文件
+uv run myworkflow config init
+
+# 检查配置状态
+uv run myworkflow config status
+
+# 仅自动初始化缺失的配置
+uv run myworkflow config auto-init
+```
+
+## 工作流模板初始化
+
+快速从模板或自定义任务列表创建新工作流：
+
+```bash
+# 列出可用的工作流模板
+uv run myworkflow workflow-init list-templates
+
+# 列出可用于自定义工作流的任务
+uv run myworkflow workflow-init list-tasks
+
+# 查看模板详细信息
+uv run myworkflow workflow-init template-info simple_sequence
+
+# 从模板初始化工作流
+uv run myworkflow workflow-init init --template simple_sequence --name my-workflow
+
+# 使用指定任务创建自定义工作流
+uv run myworkflow workflow-init init --name custom-workflow --tasks echo,shell,git_command
+
+# 检查工作流目录状态
+uv run myworkflow workflow-init status
+```
+
+可用模板：
+- **simple_sequence**: 基础顺序执行工作流
+- **git_workflow**: Git 操作工作流模板
+- **file_processing**: 文件处理工作流模板
+
 ### 通过 pipx 全局安装
 
 ```bash
@@ -224,6 +268,12 @@ mw
 ╰─➤ /workflow info git_log_notify  # 查看工作流详情
 ╭─[MyWorkflow]
 ╰─➤ /workflow run-by-name git_log_notify  # 执行工作流
+
+# 工作流初始化命令
+╭─[MyWorkflow]
+╰─➤ /workflow-init list-templates  # 列出可用模板
+╭─[MyWorkflow]
+╰─➤ /workflow-init init --template simple_sequence --name test  # 从模板创建
 ```
 
 所有运行时配置均来源于 `.env`，如需启用 MCP 工具，请确保 `.env` 中的
