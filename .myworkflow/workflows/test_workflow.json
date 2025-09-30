@@ -1,0 +1,41 @@
+{
+  "name": "test_workflow",
+  "version": "1.0.0",
+  "description": "简单的顺序执行工作流模板",
+  "author": "MyWorkflow",
+  "tags": [
+    "template",
+    "sequence"
+  ],
+  "entry_step": "step1",
+  "steps": {
+    "step1": {
+      "task_name": "echo",
+      "description": "输出开始消息",
+      "next_steps": [
+        "step2"
+      ],
+      "parameters": {
+        "text": "工作流开始执行"
+      }
+    },
+    "step2": {
+      "task_name": "shell",
+      "description": "执行系统命令",
+      "next_steps": [],
+      "parameters": {
+        "command": [
+          "echo",
+          "工作流执行完成"
+        ]
+      }
+    }
+  },
+  "timeout": 60,
+  "variables": {
+    "start_message": "工作流开始执行",
+    "end_message": "工作流执行完成"
+  },
+  "created_at": "2025-09-30T16:39:26.980611",
+  "updated_at": "2025-09-30T16:39:26.980611"
+}

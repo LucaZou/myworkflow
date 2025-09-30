@@ -232,6 +232,11 @@ class AdvancedTaskParameters(TaskParameters):
         return v
 ```
 
+**重要提示**：工作流中的参数名称必须与任务的 Pydantic 模型字段完全匹配。例如：
+- 如果任务参数模型定义了 `source_path` 字段，工作流配置中必须使用 `source_path` 而不是 `source` 或 `path`
+- 参数类型也必须匹配，字符串参数不能传递数字值
+- 使用 `uv run myworkflow task list` 查看所有任务的参数要求
+
 #### 2. 错误处理
 
 ```python
@@ -1031,6 +1036,53 @@ def debug_task(context: TaskContext, params: TaskParameters) -> TaskExecutionRes
     import pdb; pdb.set_trace()
     
     return TaskExecutionResult(success=True)
+```
+
+### 工作流调试和故障排除
+
+#### 常见工作流问题
+
+1. **参数名称不匹配**
+   ```bash
+   # 错误信息：ValidationError: field required
+   # 解决方案：检查工作流配置中的参数名称是否与任务模型字段匹配
+   uv run myworkflow task list  # 查看任务参数要求
+   ```
+
+2. **任务不存在**
+   ```bash
+   # 错误信息：Task 'task_name' is not registered
+   # 解决方案：确认任务名称正确且已注册
+   uv run myworkflow task list  # 查看所有可用任务
+   ```
+
+3. **工作流文件格式错误**
+   ```bash
+   # 错误信息：JSON decode error
+   # 解决方案：验证 JSON 语法正确性
+   python -m json.tool .myworkflow/workflows/workflow_name.json
+   ```
+
+4. **路径参数问题**
+   ```bash
+   # 错误信息：Path does not exist
+   # 解决方案：使用相对路径或确保绝对路径存在
+   # 推荐使用项目内的相对路径，如 "./README.md"
+   ```
+
+#### 调试工作流执行
+
+```python
+# 在工作流步骤中添加调试输出
+{
+  "debug_step": {
+    "task": "echo",
+    "description": "调试输出当前状态",
+    "parameters": {
+      "text": "当前步骤: {{previous_step.output}}"
+    }
+  }
+}
 ```
 
 ### 性能监控

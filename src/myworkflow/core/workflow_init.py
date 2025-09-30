@@ -26,16 +26,17 @@ def _get_workflow_templates() -> Dict[str, Dict[str, Any]]:
             "entry_step": "step1",
             "steps": {
                 "step1": {
-                    "task": "echo",
+                    "task_name": "echo",
                     "description": "输出开始消息",
-                    "next": "step2",
+                    "next_steps": ["step2"],
                     "parameters": {
                         "text": "工作流开始执行"
                     }
                 },
                 "step2": {
-                    "task": "shell",
+                    "task_name": "shell",
                     "description": "执行系统命令",
+                    "next_steps": [],
                     "parameters": {
                         "command": ["echo", "工作流执行完成"]
                     }
@@ -165,7 +166,10 @@ def _get_available_tasks() -> List[Dict[str, Any]]:
                         elif field_info.annotation == bool:
                             task_info["parameters"][field_name] = True
                         elif field_info.annotation == list or str(field_info.annotation).startswith('typing.List'):
-                            task_info["parameters"][field_name] = ["示例项"]
+                            if 'command' in field_name.lower():
+                                task_info["parameters"][field_name] = ["echo", "Hello World"]
+                            else:
+                                task_info["parameters"][field_name] = ["示例项"]
                         else:
                             task_info["parameters"][field_name] = "示例值"
                             
@@ -208,15 +212,17 @@ def _create_custom_workflow_template(name: str, tasks: List[str], description: s
         })
         
         step_config = {
-            "task": task_name,
+            "task_name": task_name,
             "description": task_info.get("description", f"执行 {task_name} 任务"),
-            "parameters": task_info.get("parameters", {})
+            "parameters": task_info.get("parameters", {}),
+            "next_steps": []
         }
         
         # 设置下一步
         if i < len(tasks) - 1:
             next_task = tasks[i + 1]
-            step_config["next"] = f"step_{i+2}_{next_task}"
+            next_step_name = f"step_{i+2}_{next_task}"
+            step_config["next_steps"] = [next_step_name]
         
         steps[step_name] = step_config
     
@@ -237,11 +243,11 @@ def _create_custom_workflow_template(name: str, tasks: List[str], description: s
 
 def ensure_workflow_directory(base_path: Optional[Path] = None) -> Path:
     """确保工作流目录存在"""
-    if base_path is None:
-        base_path = Path.cwd()
+    from .config_paths import get_config_directory
     
-    workflow_dir = base_path / "workflow"
-    workflow_dir.mkdir(exist_ok=True)
+    config_dir = get_config_directory()
+    workflow_dir = config_dir / "workflows"
+    workflow_dir.mkdir(parents=True, exist_ok=True)
     return workflow_dir
 
 
@@ -365,7 +371,7 @@ def init_workflow(
     """初始化工作流文件
     
     Args:
-        workflow_dir: 工作流目录，默认为 ./workflow
+        workflow_dir: 工作流目录，如果为 None 则使用配置目录中的 workflows 子目录
         template: 预定义模板名称
         name: 工作流名称
         tasks: 自定义任务列表
@@ -412,15 +418,15 @@ def get_workflow_status(base_path: Optional[Path] = None) -> Dict[str, bool]:
     """检查工作流目录和文件的存在状态
     
     Args:
-        base_path: 基础目录路径
+        base_path: 基础目录路径（已弃用，保留兼容性）
         
     Returns:
         Dictionary mapping status type to existence status
     """
-    if base_path is None:
-        base_path = Path.cwd()
+    from .config_paths import get_config_directory
     
-    workflow_dir = base_path / "workflow"
+    config_dir = get_config_directory()
+    workflow_dir = config_dir / "workflows"
     status = {
         'workflow_dir': workflow_dir.exists(),
         'workflows': {}

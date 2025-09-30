@@ -24,17 +24,25 @@ uv run myworkflow --help  # 可通过 `uv run mw` 或 `.venv/bin/mw` 使用交�
 MYWORKFLOW_LLM_API_KEY=sk-...
 MYWORKFLOW_LLM_MODEL=deepseek-chat
 MYWORKFLOW_LLM_BASE_URL=https://api.deepseek.com/v1
-MYWORKFLOW_MCP_CONFIG=./configs/mcp-config.json
-MYWORKFLOW_CONFIG_FILE=./configs/app_config.json
+MYWORKFLOW_MCP_CONFIG=./.myworkflow/mcp_config.json
+MYWORKFLOW_CONFIG_FILE=./.myworkflow/app_config.json
 ```
 
-项目提供了 `configs/mcp-config.example.json` 作为示例，格式符合
-[`mcp-use`](https://github.com/mcp-use/mcp-use) 最新文档。复制并根据实际
-需要调整 MCP 服务器信息。
+配置文件现在统一管理在 `.myworkflow/` 目录下，结构更加清晰：
 
-如需为工作流预设默认参数（如 git 日志输出路径），可复制
-`configs/app_config.example.json` 并在 `.env` 中通过 `MYWORKFLOW_CONFIG_FILE`
-指向该文件，CLI 命令会自动读取配置。
+```
+.myworkflow/
+├── app_config.json      # 应用配置
+├── mcp_config.json      # MCP 服务器配置
+└── workflows/           # 工作流定义目录
+    ├── git-log-notify.json
+    ├── multi-branch-git-log.json
+    └── custom_workflow.json
+```
+
+MCP 配置格式符合 [`mcp-use`](https://github.com/mcp-use/mcp-use) 最新文档。
+
+工作流默认参数（如 git 日志输出路径）现在存储在 `.myworkflow/app_config.json` 中，CLI 命令会自动读取配置。
 
 ## 配置管理
 
@@ -171,7 +179,15 @@ uv run myworkflow task run git_log_analysis --repository-path . --format oneline
 
 ### 工作流配置文件
 
-新的工作流配置格式支持丰富的元数据和步骤定义。将配置文件放在 `workflow/` 目录下：
+新的工作流配置格式支持丰富的元数据和步骤定义。将配置文件放在 `.myworkflow/workflows/` 目录下：
+
+**重要提示**：工作流中的参数名称必须与任务的 Pydantic 模型字段完全匹配。例如：
+- `echo` 任务需要 `text` 参数
+- `shell` 任务需要 `command` 参数  
+- `read_file` 任务需要 `path` 参数
+- `write_file` 任务需要 `file_path` 和 `content` 参数
+
+如果参数名称不匹配，工作流执行时会失败。可以使用 `uv run myworkflow task list` 查看所有可用任务及其参数要求。
 
 ```json
 {
@@ -277,5 +293,5 @@ mw
 ```
 
 所有运行时配置均来源于 `.env`，如需启用 MCP 工具，请确保 `.env` 中的
-`MYWORKFLOW_MCP_CONFIG` 指向有效的 JSON 配置文件，并根据官方文档启动
+`MYWORKFLOW_MCP_CONFIG` 指向 `.myworkflow/mcp_config.json` 配置文件，并根据官方文档启动
 对应的 MCP 服务器。

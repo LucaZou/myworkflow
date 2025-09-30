@@ -24,13 +24,23 @@ To have a global `mw` command, install via `pipx` (see below). Populate `.env` w
 MYWORKFLOW_LLM_API_KEY=sk-...
 MYWORKFLOW_LLM_MODEL=deepseek-chat
 MYWORKFLOW_LLM_BASE_URL=https://api.deepseek.com/v1
-MYWORKFLOW_MCP_CONFIG=./configs/mcp-config.json
-MYWORKFLOW_CONFIG_FILE=./configs/app_config.json
+MYWORKFLOW_MCP_CONFIG=./.myworkflow/mcp_config.json
+MYWORKFLOW_CONFIG_FILE=./.myworkflow/app_config.json
 ```
 
-The sample MCP configuration in `configs/mcp-config.example.json` follows the latest
-[`mcp-use`](https://github.com/mcp-use/mcp-use) documentation. Copy it to the path
-referenced by `MYWORKFLOW_MCP_CONFIG` and customise the servers you need.
+Configuration files are now managed in the `.myworkflow/` directory for better organization:
+
+```
+.myworkflow/
+├── app_config.json      # Application configuration
+├── mcp_config.json      # MCP server configuration
+└── workflows/           # Workflow definitions directory
+    ├── git-log-notify.json
+    ├── multi-branch-git-log.json
+    └── custom_workflow.json
+```
+
+The MCP configuration follows the latest [`mcp-use`](https://github.com/mcp-use/mcp-use) documentation format.
 
 ## Configuration Management
 
@@ -76,8 +86,7 @@ Available templates:
 - **git_workflow**: Git operations workflow template  
 - **file_processing**: File processing workflow template
 
-For workflow defaults (e.g., git log output path), copy `configs/app_config.example.json`
-to `configs/app_config.json` (or your own location) and point `MYWORKFLOW_CONFIG_FILE`
+For workflow defaults (e.g., git log output path), the application configuration is now stored in `.myworkflow/app_config.json` and automatically loaded by CLI commands.
 to it. CLI commands read these defaults automatically.
 
 Additional usage notes are documented in `docs/使用指南.md`, while developer-facing
@@ -162,7 +171,15 @@ uv run myworkflow task run git_log_analysis --repository-path . --format oneline
 
 ### Workflow Configuration Files
 
-The new workflow configuration format supports rich metadata and step definitions. Place configuration files in the `workflow/` directory:
+The new workflow configuration format supports rich metadata and step definitions. Place configuration files in the `.myworkflow/workflows/` directory:
+
+**Important Note**: Parameter names in workflows must exactly match the Pydantic model fields of the tasks. For example:
+- `echo` task requires `text` parameter
+- `shell` task requires `command` parameter  
+- `read_file` task requires `path` parameter
+- `write_file` task requires `file_path` and `content` parameters
+
+If parameter names don't match, workflow execution will fail. Use `uv run myworkflow task list` to see all available tasks and their parameter requirements.
 
 ```json
 {
@@ -269,5 +286,5 @@ Create traditional `workflow.json` containing per-task parameters:
 }
 ```
 
-When using MCP tooling, ensure the config file lists the MCP servers under the
+When using MCP tooling, ensure the `.myworkflow/mcp_config.json` file lists the MCP servers under the
 `mcpServers` key as described in the upstream README.

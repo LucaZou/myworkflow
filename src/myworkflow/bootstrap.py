@@ -11,6 +11,7 @@ from .core import (
     tasks,  # noqa: F401
 )
 from .core.config import Settings
+from .core.config_paths import get_workflow_directory
 from .core.logging import configure_logging
 from .core.registry import TaskRegistry, global_task_registry
 from .core.task_spec import TaskContext
@@ -46,7 +47,7 @@ class Bootstrapper:
         
         # Initialize workflow registry and load workflows from directory
         workflow_registry = WorkflowRegistry()
-        workflow_dir = Path("workflow")
+        workflow_dir = get_workflow_directory()
         if workflow_dir.exists():
             workflow_registry.load_from_directory(workflow_dir)
             logger.info(f"Loaded {len(workflow_registry.workflows)} workflows from {workflow_dir}")

@@ -107,7 +107,7 @@ def _get_default_app_config() -> Dict[str, Any]:
         "global": {
             "default_timeout": 300,
             "max_parallel_tasks": 5,
-            "workflow_directory": "./workflow",
+            "workflow_directory": "./.myworkflow/workflows",
             "log_level": "INFO"
         },
         "integrations": {
@@ -126,12 +126,10 @@ def _get_default_app_config() -> Dict[str, Any]:
 
 def ensure_config_directory(base_path: Optional[Path] = None) -> Path:
     """Ensure the configs directory exists."""
-    if base_path is None:
-        base_path = Path.cwd()
+    from .config_paths import ensure_config_directory as ensure_new_config_directory
     
-    config_dir = base_path / "configs"
-    config_dir.mkdir(exist_ok=True)
-    return config_dir
+    # 使用新的配置路径逻辑
+    return ensure_new_config_directory()
 
 
 def init_app_config(config_dir: Path, force: bool = False) -> Tuple[bool, Path]:
@@ -144,9 +142,13 @@ def init_app_config(config_dir: Path, force: bool = False) -> Tuple[bool, Path]:
     Returns:
         Tuple[bool, Path]: (是否创建了新文件, 配置文件路径)
     """
-    ensure_config_directory(config_dir)
+    from .config_paths import get_default_app_config_path
     
-    config_path = config_dir / "app_config.json"
+    # 使用新的配置路径逻辑
+    config_path = get_default_app_config_path()
+    
+    # 确保配置目录存在
+    config_path.parent.mkdir(parents=True, exist_ok=True)
     
     # 检查文件是否存在
     file_existed = config_path.exists()
@@ -198,12 +200,14 @@ def get_config_status(base_path: Optional[Path] = None) -> Dict[str, bool]:
     Returns:
         Dictionary mapping config type to existence status
     """
+    from .config_paths import get_app_config_path, get_mcp_config_path, get_config_directory
+    
     if base_path is None:
         base_path = Path.cwd()
     
     return {
-        'app_config': (base_path / "configs" / "app_config.json").exists(),
-        'mcp_config': (base_path / "configs" / "mcp-config.json").exists(),
+        'app_config': get_app_config_path() is not None,
+        'mcp_config': get_mcp_config_path() is not None,
         'env_file': (base_path / ".env").exists(),
-        'configs_dir': (base_path / "configs").exists(),
+        'configs_dir': get_config_directory().exists(),
     }

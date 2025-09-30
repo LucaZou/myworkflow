@@ -72,22 +72,37 @@ MYWORKFLOW_LLM_MODEL=deepseek-chat               # 模型名称
 MYWORKFLOW_LLM_BASE_URL=https://api.deepseek.com/v1  # API 地址
 
 # MCP 配置（可选）
-MYWORKFLOW_MCP_CONFIG=./configs/mcp-config.json  # MCP 配置文件
+MYWORKFLOW_MCP_CONFIG=./.myworkflow/mcp_config.json  # MCP 配置文件
 
 # 应用配置（可选）
-MYWORKFLOW_CONFIG_FILE=./configs/app_config.json # 应用配置文件
+MYWORKFLOW_CONFIG_FILE=./.myworkflow/app_config.json # 应用配置文件
 ```
 
 **注意**：
 - 若未提供 LLM API Key，系统会自动回退到规则匹配解析
 - 若未配置 MCP，相关功能将被禁用
 - 缺省情况下系统仍可正常运行
+- 配置文件现在统一管理在 `.myworkflow/` 目录下
 
 ### 配置文件
 
-#### MCP 配置 (configs/mcp-config.json)
+#### .myworkflow 目录结构
 
-项目提供了 `configs/mcp-config.example.json` 作为示例，格式符合 [`mcp-use`](https://github.com/mcp-use/mcp-use) 最新文档：
+MyWorkflow 使用 `.myworkflow/` 目录统一管理所有配置文件：
+
+```
+.myworkflow/
+├── app_config.json      # 应用配置
+├── mcp_config.json      # MCP 配置
+└── workflows/           # 工作流定义目录
+    ├── git-log-notify.json
+    ├── multi-branch-git-log.json
+    └── custom_workflow.json
+```
+
+#### MCP 配置 (.myworkflow/mcp_config.json)
+
+MCP 配置文件格式符合 [`mcp-use`](https://github.com/mcp-use/mcp-use) 最新文档：
 
 ```json
 {
@@ -100,9 +115,9 @@ MYWORKFLOW_CONFIG_FILE=./configs/app_config.json # 应用配置文件
 }
 ```
 
-#### 应用配置 (configs/app_config.json)
+#### 应用配置 (.myworkflow/app_config.json)
 
-复制 `configs/app_config.example.json` 并根据需要调整：
+应用配置文件包含工作流默认参数和系统设置：
 
 ```json
 {
@@ -216,7 +231,7 @@ myworkflow workflow run task1 task2 --parameters workflow.json
 
 ### 新格式工作流配置
 
-在 `workflow/` 目录下创建工作流配置文件：
+在 `.myworkflow/workflows/` 目录下创建工作流配置文件：
 
 ```json
 {
@@ -683,6 +698,31 @@ myworkflow events watch --path /path/to/watch
 - 检查任务参数是否正确
 - 验证文件路径和权限
 - 查看详细错误信息和日志
+
+#### 4. 工作流执行失败
+**问题**：工作流无法找到或执行失败
+**解决**：
+- 使用 `myworkflow workflow list` 确认工作流已正确加载
+- 检查工作流配置文件格式是否正确（JSON语法）
+- 验证工作流中引用的任务名称是否存在（使用 `myworkflow task list` 查看）
+- 确认参数名称与任务定义匹配
+- 检查 `.myworkflow/workflows/` 目录是否存在且可访问
+
+#### 5. 工作流参数传递问题
+**问题**：工作流中的参数没有正确传递给任务
+**解决**：
+- 检查参数名称是否与任务的 Pydantic 模型字段匹配
+- 确认参数类型正确（字符串、数字、布尔值、列表等）
+- 对于路径参数，使用相对路径或确保绝对路径存在
+- 查看任务执行日志了解具体的参数验证错误
+
+#### 6. 工作流初始化问题
+**问题**：从模板创建的工作流无法运行
+**解决**：
+- 使用 `myworkflow workflow-init status` 检查工作流目录状态
+- 确认生成的工作流文件中的任务名称都存在
+- 检查生成的参数是否需要根据实际情况调整
+- 对于文件路径参数，确保指向的文件存在或路径可写
 
 ### 日志查看
 

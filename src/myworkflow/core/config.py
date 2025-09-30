@@ -8,6 +8,8 @@ from typing import Any, Dict, List, Optional
 
 from dotenv import load_dotenv
 
+from .config_paths import get_app_config_path, get_mcp_config_path
+
 
 @dataclass(slots=True)
 class Settings:
@@ -19,45 +21,39 @@ class Settings:
     llm_api_key: Optional[str] = field(default=None)
     llm_model: str = field(default="deepseek-chat")
     llm_base_url: str = field(default="https://api.deepseek.com/v1")
-    default_workflow: Optional[str] = field(default=None)
-    event_watch_paths: List[str] = field(default_factory=list)
     mcp_config_path: Optional[Path] = field(default=None)
     app_config_path: Optional[Path] = field(default=None)
     app_config: Dict[str, Any] = field(default_factory=dict)
     extra: Dict[str, str] = field(default_factory=dict)
 
     @classmethod
-    def from_env(cls) -> "Settings":
-        # 加载 .env 配置文件，便于集中管理环境变量。
+    def from_env(cls) -> Settings:
+        """从环境变量创建配置"""
         load_dotenv()
-        watch_paths = os.getenv("MYWORKFLOW_WATCH_PATHS", "")
-        config_path = os.getenv("MYWORKFLOW_MCP_CONFIG")
-        llm_api_key = (
-            os.getenv("MYWORKFLOW_LLM_API_KEY")
-            or os.getenv("DEEPSEEK_API_KEY")
-            or os.getenv("OPENAI_API_KEY")
-        )
+        
+        # 获取LLM配置
+        llm_api_key = os.getenv("MYWORKFLOW_LLM_API_KEY")
         llm_model = os.getenv("MYWORKFLOW_LLM_MODEL", "deepseek-chat")
         llm_base_url = os.getenv("MYWORKFLOW_LLM_BASE_URL", "https://api.deepseek.com/v1")
-        app_config_path = os.getenv("MYWORKFLOW_CONFIG_FILE")
+        
+        # 使用新的配置路径查找逻辑
+        app_config_path = get_app_config_path()
+        mcp_config_path = get_mcp_config_path()
+        
+        # 加载应用配置
         config_data: Dict[str, Any] = {}
-        resolved_config_path: Optional[Path] = None
-        if app_config_path:
-            path = Path(app_config_path).expanduser()
-            if path.exists():
-                resolved_config_path = path
-                try:
-                    config_data = json.loads(path.read_text())
-                except json.JSONDecodeError:
-                    config_data = {}
+        if app_config_path and app_config_path.exists():
+            try:
+                config_data = json.loads(app_config_path.read_text())
+            except json.JSONDecodeError:
+                config_data = {}
+        
         return cls(
             llm_api_key=llm_api_key,
             llm_model=llm_model,
             llm_base_url=llm_base_url,
-            default_workflow=os.getenv("MYWORKFLOW_DEFAULT_WORKFLOW"),
-            event_watch_paths=[p for p in watch_paths.split(":") if p],
-            mcp_config_path=Path(config_path).expanduser() if config_path else None,
-            app_config_path=resolved_config_path,
+            mcp_config_path=mcp_config_path,
+            app_config_path=app_config_path,
             app_config=config_data,
             extra={k: v for k, v in os.environ.items() if k.startswith("MYWORKFLOW_")},
         )

@@ -343,7 +343,7 @@ def config_init(
     typer.echo(f"正在初始化配置文件到: {base_path}")
     
     try:
-        config_results = init_config(base_path / "configs", force=force)
+        config_results = init_config(base_path, force=force)
         
         # 检查是否有文件被创建
         created_files = {name: info for name, info in config_results.items() if info["created"]}
@@ -487,7 +487,7 @@ def init_workflow_template(
     name: Optional[str] = typer.Option(None, "--name", "-n", help="工作流名称"),
     tasks: Optional[str] = typer.Option(None, "--tasks", help="自定义任务列表（逗号分隔）"),
     description: str = typer.Option("", "--description", "-d", help="工作流描述"),
-    output_dir: Optional[Path] = typer.Option(None, "--output", "-o", help="输出目录，默认为 ./workflow"),
+    output_dir: Optional[Path] = typer.Option(None, "--output", "-o", help="输出目录，默认为配置目录中的 workflows 子目录"),
     force: bool = typer.Option(False, "--force", "-f", help="强制覆盖已存在的文件"),
 ) -> None:
     """初始化工作流模板文件。
@@ -496,9 +496,6 @@ def init_workflow_template(
     1. 使用预定义模板: --template <template_name> [--name <output_name>]
     2. 创建自定义工作流: --name <workflow_name> --tasks <task1,task2,task3>
     """
-    
-    if output_dir is None:
-        output_dir = Path.cwd() / "workflow"
     
     # 验证输入参数
     if template and tasks:
@@ -565,9 +562,9 @@ def workflow_init_status(
     
     # 检查工作流目录
     if status['workflow_dir']:
-        typer.echo("  ✅ workflow/ 目录: 存在")
+        typer.echo("  ✅ .myworkflow/workflows/ 目录: 存在")
     else:
-        typer.echo("  ❌ workflow/ 目录: 不存在")
+        typer.echo("  ❌ .myworkflow/workflows/ 目录: 不存在")
     
     # 检查工作流文件
     workflows = status.get('workflows', {})

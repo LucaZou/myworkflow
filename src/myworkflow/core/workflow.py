@@ -59,7 +59,7 @@ class WorkflowOrchestrator:
         graph = StateGraph(WorkflowState)
 
         for step_name, step in definition.steps.items():
-            graph.add_node(step_name, self._make_node(step.task_name))
+            graph.add_node(step_name, self._make_node(step_name, step.task_name))
 
         graph.set_entry_point(definition.entry_step)
 
@@ -91,12 +91,14 @@ class WorkflowOrchestrator:
         }
         return compiled.invoke(payload)
 
-    def _make_node(self, task_name: str):
+    def _make_node(self, step_name: str, task_name: str):
         task_spec = self.registry.get(task_name)
 
         def node(state: WorkflowState) -> WorkflowState:
             context = state["context"]
-            raw_params = state.get("parameters", {}).get(task_name, {})
+            # 直接使用步骤名称获取参数
+            parameters_dict = state.get("parameters", {})
+            raw_params = parameters_dict.get(step_name, {})
             
             # 将之前的任务结果存储到 context.metadata 中，供后续任务使用
             existing_results = state.get("results") or {}
@@ -106,14 +108,14 @@ class WorkflowOrchestrator:
             
             result = task_spec(context, **raw_params)
             results = dict(existing_results)
-            results[task_name] = result
-            context.cache[task_name] = result
+            results[step_name] = result
+            context.cache[step_name] = result
             
             return {
                 "context": context,
                 "parameters": state.get("parameters", {}),
                 "results": results,
-                "last_step": task_name,
+                "last_step": step_name,
                 "last_result": result,
             }
 

@@ -11,10 +11,10 @@
       "next_steps": ["desktop_notification"],
       "description": "分析多个分支的Git日志并生成报告",
       "parameters": {
-        "author": "{{variables.author}}",
-        "output_dir": "{{variables.output_directory}}",
+        "author": "luca",
+        "output_directory": "/tmp/git-analysis",
         "remote_name": "origin",
-        "format": "{{variables.analysis_format}}",
+        "format": "medium",
         "include_stats": true
       },
       "timeout": 60.0,
@@ -26,7 +26,7 @@
       "description": "发送Git分析完成的桌面通知",
       "parameters": {
         "title": "Git 分析完成",
-        "message": "多分支Git日志分析已完成，结果保存在 {{variables.output_directory}}",
+        "message": "多分支Git日志分析已完成，结果保存在 /tmp/git-analysis",
         "timeout": 8000,
         "urgency": "normal"
       }
