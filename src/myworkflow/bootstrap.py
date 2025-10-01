@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass
-from pathlib import Path
 from typing import Dict, Optional
 
 # Ensure built-in tasks are registered early
@@ -18,7 +17,7 @@ from .core.task_spec import TaskContext
 from .core.workflow import WorkflowDefinition, WorkflowOrchestrator, WorkflowStep
 from .core.workflow.config import WorkflowRegistry
 from .integrations.llm import BaseLLMClient, IntentPrediction, build_llm_client
-from .integrations.mcp import MCPIntegrationError, MCPTask, MCPToolRunner
+from .integrations.mcp import MCPIntegrationError, MCPToolRunner
 
 
 @dataclass(slots=True)
@@ -64,10 +63,11 @@ class Bootstrapper:
                     logger=logger,
                     config_path=settings.mcp_config_path,
                 )
-                try:
-                    registry.register(MCPTask(mcp_runner))
-                except ValueError:
-                    logger.debug("MCP task already registered")
+                servers = list(mcp_runner.list_servers())
+                if servers:
+                    logger.info("MCP integration enabled with servers: %s", ", ".join(servers))
+                else:
+                    logger.warning("MCP integration initialized but no servers defined in config")
             else:
                 mcp_runner = None
                 logger.debug("MCP integration disabled: no config path provided")

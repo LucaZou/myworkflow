@@ -1,11 +1,9 @@
 {
   "mcpServers": {
-    "playwright": {
+    "filesystem": {
       "command": "npx",
-      "args": ["@playwright/mcp@latest"],
-      "env": {
-        "DISPLAY": ":1"
-      }
+      "args": ["-y", "@modelcontextprotocol/server-filesystem", "/home/luca/project/myworkflow/tmp"],
+      "env": {}
     }
   }
 }

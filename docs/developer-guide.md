@@ -603,6 +603,16 @@ class EnhancedLLMClient(RuleBasedLLMClient):
 }
 ```
 
+### 内置 MCP 任务
+
+MyWorkflow 现已内置以下通用任务，便于在 CLI 或工作流中直接操作 MCP 工具：
+
+- `mcp.list_servers`：列出已配置的 MCP 服务器，快速确认集成状态
+- `mcp.list_tools`：查看指定服务器暴露的工具，支持可选刷新缓存
+- `mcp.call_tool`：调用指定服务器的工具，并返回原始结果数据
+
+> 这些任务会自动检测 `TaskContext` 是否已经注入 `MCPToolRunner`，若未配置会给出明确提示。
+
 ### 在任务中使用 MCP 工具
 
 ```python
