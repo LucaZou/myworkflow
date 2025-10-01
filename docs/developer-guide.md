@@ -776,27 +776,18 @@ app.add_typer(app_workflow_init, name="workflow-init")
 
 #### 3. 交互式 CLI 集成
 
-在 `src/myworkflow/cli/interactive.py` 中添加命令支持：
+新版交互式 shell 通过 `CommandCompleter`（命令/参数上下文补全）与 `KeyBindings`（Tab 接受补全）共同驱动：
 
-```python
-# 命令分类
-COMMAND_CATEGORIES = {
-    "Workflow Initialization": {
-        "list-templates": "列出所有可用的工作流模板",
-        "list-tasks": "列出所有可用的任务",
-        "template-info": "显示指定模板的详细信息",
-        "init": "初始化新的工作流",
-        "status": "检查工作流目录状态"
-    },
-    # ... 其他分类
-}
+- `COMMAND_CATEGORIES` 仅记录顶级命令（不再包含 `<name>` 等占位符），真实参数由补全器动态注入。
+- 当用户输入 `/task run`、`/workflow run`、`/workflow-init template-info` 等命令时，补全器会根据 `TaskRegistry`/`WorkflowRegistry`/`list_available_templates()` 自动给出候选列表。
+- `prompt_toolkit` 的自定义 Tab 绑定保证 `Tab` ⇒ 接受当前候选；若尚未弹出补全，首次按 `Tab` 会展开列表，后续 ↑↓ 切换候选。
+- 需要 `--template=`、`--tasks=` 形式参数时，补全器会处理 `--param=value` 片段并在逗号分隔场景下只替换最后一个 token。
 
-# 可执行命令
-EXECUTABLE_COMMANDS = [
-    "list-templates", "list-tasks", "status",
-    # ... 其他命令
-]
-```
+若要扩展新的交互命令：
+
+1. 在 `COMMAND_CATEGORIES` 中增加顶级命令描述（无需写参数占位符）。
+2. 在 `CommandCompleter.get_completions` 内为新命令添加分支逻辑，利用注册中心/配置源动态生成候选。
+3. 保持补全逻辑“空参数 ⇒ 列出所有候选，输入字符 ⇒ 过滤”这一体验惯例。
 
 ### 扩展开发指南
 

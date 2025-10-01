@@ -107,19 +107,21 @@ mw task list  # standard Typer subcommands remain available
 
 Interactive shell tips:
 
-- **Enhanced Command Selection**: Hit `/` to enter interactive command selector
-  - Use ↑↓ arrow keys to navigate through available commands
-  - Press `Tab` to fill in the selected command (without executing)
-  - Press `Enter` to execute the filled command
-  - Press `Esc` to cancel command selection
-- Prefix commands with `/` to run CLI subcommands, e.g., `/task list`, `/workflow run`
-- Enter natural language directly (e.g., `执行 echo 输出你好`) to trigger the interpret workflow with auto-execute
-- Hit `/` alone to display available slash commands with interactive selection
+- **Command Palette (`/`)**: Use ↑↓ to browse, press `Tab` to insert the highlighted command (no auto-run), `Enter` to execute, `Esc` to cancel.
+- **Context-aware completion**: After choosing a command that needs parameters (e.g. `/task run`), the shell lists all valid task/workflow/template names; keep using ↑↓/`Tab` to complete parameters, type to filter.
+- **Slash shortcuts**: Prefix any Typer command with `/` (`/task list`, `/workflow run-by-name`), or type natural language (`执行 echo 输出你好`) to invoke the interpret flow directly.
+- **Live status & hints**: Commands render success/error states with guidance on how to fix typos (e.g. closest task names) and show spinner feedback while long-running workflows execute.
+
+Command-line UX enhancements:
+
+- All Typer commands (e.g. `myworkflow task run`, `myworkflow workflow info`) include autocompletion for task/workflow/template names—press `Tab` twice in most terminals to explore options.
+- When a supplied task/workflow/template is missing, the CLI now suggests the closest matches and points out follow-up commands (such as `myworkflow task list`).
+- Long-running operations (task execution, workflow runs, template initialization) surface progress spinners and timing summaries so you always know what the CLI is doing.
 
 ## Key Features
 
 - Modern CLI powered by Typer
-- **Enhanced Interactive Shell**: Beautiful UI with interactive command selection
+- **Enhanced Interactive Shell**: Command palette, contextual autocompletion, and live execution status feedback
 - Task registry with Pydantic validation and LangGraph workflows
 - Natural language intent parsing via DeepSeek (OpenAI-compatible) or rule-based fallback
 - Optional MCP tool execution using `mcp-use`

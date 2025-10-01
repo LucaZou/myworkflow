@@ -12,16 +12,15 @@
    - 分类清晰的命令显示
 
 2. **智能交互式命令选择器**
-   - 输入 `/` 进入交互模式
-   - 使用 ↑↓ 方向键导航命令
-   - Tab 键填入命令（不立即执行）
-   - Enter 键执行完整命令
-   - Esc 键取消选择
+   - 输入 `/` 进入命令面板
+   - 使用 ↑↓ 方向键浏览命令
+   - 按 `Tab` 填入命令或参数（不会立即执行）
+   - `Enter` 执行，`Esc` 取消
 
-3. **命令自动补全**
-   - 实时命令建议
-   - 分类显示可用命令
-   - 可执行命令标识（⚡）
+3. **上下文自动补全**
+   - 命令与参数实时建议
+   - 需要参数的命令会弹出候选列表（任务、工作流、模板等）
+   - `Tab` 接受当前候选，输入字符即可过滤
 
 4. **简化操作流程**
    - 无需记忆完整命令格式
@@ -62,12 +61,12 @@ mw
 
 Task Management
 ▶ /task list           ⚡  # 当前选中，可直接执行
-  /task run <name>       📝 # 需要参数
-  /interpret <instruction> 📝
+  /task run            📝 # 需要参数
+  /interpret           📝
 
 Workflow Operations
-  /workflow run <tasks...> 📝
-  /workflow git-log        📝
+  /workflow run        📝
+  /workflow info       📝
 
 Event Handling
   /events watch          ⚡  # 可直接执行
@@ -85,13 +84,13 @@ Event Handling
 
 2. **导航选择命令**
    - 使用 ↓ 键移动到 `/task run`
-   - 按 Tab 填入命令
+   - 按 Tab 填入命令（不会立即执行）
 
 3. **添加参数**
    ```
    ╭─[MyWorkflow]
    ╰─➤ /task run
-   # 继续输入参数
+   # Shell 自动列出任务，使用 ↑↓/Tab 或输入首字母筛选
    ╭─[MyWorkflow]
    ╰─➤ /task run echo -p text="你好，世界"
    ```
@@ -114,7 +113,7 @@ Event Handling
 
 ### 智能标识
 - ⚡ 可直接执行的命令
-- 📝 需要额外参数的命令
+- 📝 需要额外参数的命令（会唤起上下文补全）
 
 ## 🆕 新增工作流管理功能
 

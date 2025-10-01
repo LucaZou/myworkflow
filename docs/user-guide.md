@@ -423,10 +423,9 @@ mw  # 或 myworkflow interactive
 #### 交互式命令选择器
 
 1. **进入命令选择器**：输入 `/`
-2. **导航命令**：使用 ↑↓ 方向键浏览命令
-3. **选择命令**：按 `Tab` 填入选中的命令（不立即执行）
-4. **添加参数**：根据需要添加参数
-5. **执行命令**：按 `Enter` 执行
+2. **导航命令**：使用 ↑↓ 方向键浏览命令，`Tab` 填入选中的命令（不会立即执行）
+3. **添加参数**：命令需要参数时会自动给出候选列表，可继续用 ↑↓/`Tab` 选择，或直接输入字符筛选
+4. **执行命令**：按 `Enter` 执行；按 `Esc` 取消返回
 
 #### 交互示例
 
@@ -445,24 +444,25 @@ mw  # 或 myworkflow interactive
 
 # 命令选择器界面
 ┌─ 📋 Available Commands ─┐
-│ ⚡ task list            │
-│ ⚡ task run             │
-│ ⚡ workflow run         │
-│ ⚡ events watch         │
+│ ⚡ /task list           │
+│ 📝 /task run            │
+│ 📝 /workflow run        │
+│ ⚡ /events watch        │
 └─────────────────────────┘
 
 ╭─[MyWorkflow]
-╰─➤ /task run            # 命令已填入，等待参数
+╰─➤ /task run            # 命令已填入，自动列出任务候选
 
 ╭─[MyWorkflow]
-╰─➤ /task run echo -p text="Hello World"  # 添加参数后执行
+╰─➤ /task run echo -p text="Hello World"  # 通过 Tab/过滤选中参数后执行
 ```
 
 #### 输入模式
 
-- **斜杠命令**：`/task list`、`/workflow run`
+- **斜杠命令**：`/task list`、`/workflow run` 等，参数候选会自动出现
 - **自然语言**：`执行 echo 输出你好`（自动调用 interpret 并执行）
-- **交互选择**：单独输入 `/` 查看可用命令
+- **交互选择**：单独输入 `/` 查看可用命令，可使用 Tab 衔接命令与参数
+- **状态提示**：过程中实时显示旋转进度、耗时统计以及可能的修复建议
 
 ## 📋 内置任务
 
