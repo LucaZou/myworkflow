@@ -13,9 +13,31 @@ from rich.panel import Panel
 from rich.text import Text
 from typer.main import get_command
 
-from .main import app
+from .main import app, get_bootstrapper
+from ..core.workflow.initialization import list_available_templates
 
 console = Console()
+
+
+def _task_names() -> List[str]:
+    try:
+        return sorted(task.name for task in get_bootstrapper().registry.tasks())
+    except Exception:
+        return []
+
+
+def _workflow_names() -> List[str]:
+    try:
+        return sorted(get_bootstrapper().workflow_registry.list_workflows())
+    except Exception:
+        return []
+
+
+def _template_names() -> List[str]:
+    try:
+        return sorted(list_available_templates())
+    except Exception:
+        return []
 
 # 命令分类和描述
 COMMAND_CATEGORIES = {
@@ -71,21 +93,116 @@ class CommandCompleter(Completer):
         self.commands = commands
 
     def get_completions(self, document, complete_event):
-        text = document.text
+        before = document.text_before_cursor
+        stripped = before.lstrip()
 
         # 获取所有可用的命令
-        all_commands = []
+        all_commands: List[str] = []
         for category, commands in COMMAND_CATEGORIES.items():
             all_commands.extend(commands.keys())
 
-        # 过滤匹配的命令
+        # 如果不是斜杠命令，默认补全命令名称
+        if not stripped.startswith("/"):
+            current = document.get_word_before_cursor()
+            for command in all_commands:
+                if command.startswith(current):
+                    yield Completion(
+                        command,
+                        start_position=-len(current),
+                        display=command,
+                        display_meta=COMMAND_CATEGORIES[self._get_category(command)][command],
+                    )
+            return
+
+        words = stripped.split()
+        current_token = "" if before.endswith(" ") else document.get_word_before_cursor()
+
+        if not words:
+            return
+
+        head = words[0]
+        subcommand = words[1] if len(words) > 1 else ""
+
+        if head == "/task" and subcommand == "run":
+            for task_name in _task_names():
+                if task_name.startswith(current_token):
+                    yield Completion(task_name, start_position=-len(current_token), display_meta="任务")
+            return
+
+        if head == "/workflow" and subcommand:
+            if subcommand == "run":
+                for task_name in _task_names():
+                    if task_name.startswith(current_token):
+                        yield Completion(task_name, start_position=-len(current_token), display_meta="任务")
+                return
+            if subcommand in {"info", "run-by-name"}:
+                for workflow_name in _workflow_names():
+                    if workflow_name.startswith(current_token):
+                        yield Completion(workflow_name, start_position=-len(current_token), display_meta="工作流")
+                return
+
+        if head == "/workflow-init" and subcommand:
+            if subcommand == "template-info":
+                for template_name in _template_names():
+                    if template_name.startswith(current_token):
+                        yield Completion(template_name, start_position=-len(current_token), display_meta="模板")
+                return
+            if subcommand == "init":
+                prev_tokens = stripped.split()
+                # 当前 token 可能是 --template=<value>
+                if current_token.startswith("--template="):
+                    prefix = "--template="
+                    stub = current_token[len(prefix) :]
+                    for template_name in _template_names():
+                        if template_name.startswith(stub):
+                            yield Completion(
+                                template_name,
+                                start_position=-len(stub),
+                                display_meta="模板",
+                            )
+                    return
+                if current_token.startswith("--tasks="):
+                    prefix = "--tasks="
+                    stub = current_token[len(prefix) :]
+                    last_value = stub.split(",")[-1]
+                    for task_name in _task_names():
+                        if task_name.startswith(last_value):
+                            yield Completion(
+                                task_name,
+                                start_position=-len(last_value),
+                                display_meta="任务",
+                            )
+                    return
+
+                if len(prev_tokens) >= 2:
+                    previous = prev_tokens[-2]
+                    if previous in {"--template", "-t"}:
+                        for template_name in _template_names():
+                            if template_name.startswith(current_token):
+                                yield Completion(
+                                    template_name,
+                                    start_position=-len(current_token),
+                                    display_meta="模板",
+                                )
+                        return
+                    if previous in {"--tasks"}:
+                        for task_name in _task_names():
+                            if task_name.startswith(current_token):
+                                yield Completion(
+                                    task_name,
+                                    start_position=-len(current_token),
+                                    display_meta="任务",
+                                )
+                        return
+
+        # 默认回退到命令补全
         for command in all_commands:
-            if command.startswith(text):
+            if command.startswith(stripped):
                 yield Completion(
                     command,
-                    start_position=-len(text),
+                    start_position=-len(document.get_word_before_cursor()),
                     display=command,
-                    display_meta=COMMAND_CATEGORIES[self._get_category(command)][command]
+                    display_meta=COMMAND_CATEGORIES[self._get_category(command)][command],
                 )
 
     def _get_category(self, command: str) -> str:
