@@ -7,6 +7,7 @@ from typing import List, Optional
 from click.exceptions import ClickException
 from prompt_toolkit import prompt
 from prompt_toolkit.completion import Completer, Completion
+from prompt_toolkit.key_binding import KeyBindings
 from rich.align import Align
 from rich.console import Console, Group
 from rich.panel import Panel
@@ -17,6 +18,19 @@ from .main import app, get_bootstrapper
 from ..core.workflow.initialization import list_available_templates
 
 console = Console()
+
+key_bindings = KeyBindings()
+
+
+@key_bindings.add("tab")
+def _(event) -> None:
+    buffer = event.current_buffer
+    if buffer.complete_state:
+        completion = buffer.complete_state.current_completion
+        if completion is not None:
+            buffer.apply_completion(completion)
+    else:
+        buffer.start_completion(select_first=True)
 
 
 def _task_names() -> List[str]:
@@ -43,21 +57,20 @@ def _template_names() -> List[str]:
 COMMAND_CATEGORIES = {
     "Task Management": {
         "/task list": "列出所有可用的任务",
-        "/task run <name>": "运行指定的任务",
-        "/interpret <instruction>": "解析自然语言指令",
+        "/task run": "运行指定的任务",
+        "/interpret": "解析自然语言指令",
     },
     "Workflow Operations": {
-        "/workflow run <tasks...>": "运行工作流序列",
+        "/workflow run": "运行工作流序列",
         "/workflow list": "列出所有可用的工作流",
-        "/workflow info <name>": "显示工作流详细信息",
-        "/workflow run-by-name <name>": "根据名称运行工作流",
+        "/workflow info": "显示工作流详细信息",
+        "/workflow run-by-name": "根据名称运行工作流",
     },
     "Workflow Initialization": {
         "/workflow-init list-templates": "列出所有可用的工作流模板",
         "/workflow-init list-tasks": "列出所有可用的任务",
-        "/workflow-init template-info <name>": "显示模板详细信息",
-        "/workflow-init init --template <name>": "使用模板初始化工作流",
-        "/workflow-init init --name <name> --tasks <tasks>": "创建自定义工作流",
+        "/workflow-init template-info": "显示模板详细信息",
+        "/workflow-init init": "初始化或创建工作流",
         "/workflow-init status": "检查工作流目录状态",
     },
     "Configuration": {
@@ -105,7 +118,7 @@ class CommandCompleter(Completer):
         if not stripped.startswith("/"):
             current = document.get_word_before_cursor()
             for command in all_commands:
-                if command.startswith(current):
+                if not current or command.startswith(current):
                     yield Completion(
                         command,
                         start_position=-len(current),
@@ -124,27 +137,36 @@ class CommandCompleter(Completer):
         subcommand = words[1] if len(words) > 1 else ""
 
         if head == "/task" and subcommand == "run":
+            # 如果已输入空格准备填任务名，展示全部任务
+            if len(words) == 2 and not current_token:
+                for task_name in _task_names():
+                    yield Completion(task_name, start_position=0, display_meta="任务")
+                return
             for task_name in _task_names():
-                if task_name.startswith(current_token):
+                if not current_token or task_name.startswith(current_token):
                     yield Completion(task_name, start_position=-len(current_token), display_meta="任务")
             return
 
         if head == "/workflow" and subcommand:
             if subcommand == "run":
+                if len(words) <= 3 and not current_token:
+                    for task_name in _task_names():
+                        yield Completion(task_name, start_position=0, display_meta="任务")
+                    return
                 for task_name in _task_names():
-                    if task_name.startswith(current_token):
+                    if not current_token or task_name.startswith(current_token):
                         yield Completion(task_name, start_position=-len(current_token), display_meta="任务")
                 return
             if subcommand in {"info", "run-by-name"}:
                 for workflow_name in _workflow_names():
-                    if workflow_name.startswith(current_token):
+                    if not current_token or workflow_name.startswith(current_token):
                         yield Completion(workflow_name, start_position=-len(current_token), display_meta="工作流")
                 return
 
         if head == "/workflow-init" and subcommand:
             if subcommand == "template-info":
                 for template_name in _template_names():
-                    if template_name.startswith(current_token):
+                    if not current_token or template_name.startswith(current_token):
                         yield Completion(template_name, start_position=-len(current_token), display_meta="模板")
                 return
             if subcommand == "init":
@@ -154,7 +176,7 @@ class CommandCompleter(Completer):
                     prefix = "--template="
                     stub = current_token[len(prefix) :]
                     for template_name in _template_names():
-                        if template_name.startswith(stub):
+                        if not stub or template_name.startswith(stub):
                             yield Completion(
                                 template_name,
                                 start_position=-len(stub),
@@ -166,7 +188,7 @@ class CommandCompleter(Completer):
                     stub = current_token[len(prefix) :]
                     last_value = stub.split(",")[-1]
                     for task_name in _task_names():
-                        if task_name.startswith(last_value):
+                        if not last_value or task_name.startswith(last_value):
                             yield Completion(
                                 task_name,
                                 start_position=-len(last_value),
@@ -178,7 +200,7 @@ class CommandCompleter(Completer):
                     previous = prev_tokens[-2]
                     if previous in {"--template", "-t"}:
                         for template_name in _template_names():
-                            if template_name.startswith(current_token):
+                            if not current_token or template_name.startswith(current_token):
                                 yield Completion(
                                     template_name,
                                     start_position=-len(current_token),
@@ -187,7 +209,7 @@ class CommandCompleter(Completer):
                         return
                     if previous in {"--tasks"}:
                         for task_name in _task_names():
-                            if task_name.startswith(current_token):
+                            if not current_token or task_name.startswith(current_token):
                                 yield Completion(
                                     task_name,
                                     start_position=-len(current_token),
@@ -198,9 +220,13 @@ class CommandCompleter(Completer):
         # 默认回退到命令补全
         for command in all_commands:
             if command.startswith(stripped):
+                current_word = document.get_word_before_cursor()
+                start = -len(current_word)
+                if before.endswith("/" + current_word) or before.endswith("/"):
+                    start -= 1
                 yield Completion(
                     command,
-                    start_position=-len(document.get_word_before_cursor()),
+                    start_position=start,
                     display=command,
                     display_meta=COMMAND_CATEGORIES[self._get_category(command)][command],
                 )
@@ -436,7 +462,8 @@ def run_interactive() -> None:
             user_input = prompt(
                 "[bold cyan]╭─[MyWorkflow][/bold cyan]\n[bold cyan]╰─➤[/bold cyan] ",
                 completer=completer,
-                complete_while_typing=True
+                complete_while_typing=True,
+                key_bindings=key_bindings,
             )
 
         except (KeyboardInterrupt, EOFError):
@@ -462,7 +489,8 @@ def run_interactive() -> None:
                         f"[bold cyan]╭─[MyWorkflow][/bold cyan]\n[bold cyan]╰─➤[/bold cyan] {selected_cmd}",
                         default="",
                         completer=completer,
-                        complete_while_typing=True
+                        complete_while_typing=True,
+                        key_bindings=key_bindings,
                     )
                     command_str = selected_cmd + (" " + final_input if final_input.strip() else "")
                 except (KeyboardInterrupt, EOFError):
