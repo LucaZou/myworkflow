@@ -495,6 +495,13 @@ def build_conditional_workflow() -> WorkflowDefinition:
 
 ## 🤖 LLM 集成开发
 
+### 内置 LLM 任务
+
+- `llm.chat`：直接向当前配置的模型发送提示，可自定义 system prompt、采样温度、最大输出 tokens，并支持 JSON 输出模式；
+- `llm.summarize`：针对长文本生成摘要，适合作为工作流步骤或内容处理管道中的辅助环节。
+
+所有任务都会使用 `TaskContext.llm_client`，如果未配置 API Key 则自动回退到规则客户端，保证在开发环境也能顺畅调试。
+
 ### 自定义 LLM 客户端
 
 ```python

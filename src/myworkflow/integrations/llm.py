@@ -3,8 +3,8 @@ from __future__ import annotations
 import json
 import logging
 from abc import ABC, abstractmethod
-from dataclasses import dataclass
-from typing import Dict, Iterable, Optional
+from dataclasses import dataclass, field
+from typing import Any, Dict, Iterable, List, Optional, Sequence
 
 import httpx
 
@@ -12,11 +12,36 @@ from ..core.task_spec import TaskSpec
 
 
 @dataclass(slots=True)
-class IntentPrediction:
-    """Structured representation of an LLM intent prediction.
+class LLMMessage:
+    """Lightweight representation of a chat message."""
 
-    LLM 解析结果的结构化表示，包含匹配任务、参数以及置信度。
-    """
+    role: str
+    content: str
+
+
+@dataclass(slots=True)
+class ChatRequest:
+    """Configuration bundle for chat style model invocations."""
+
+    messages: Sequence[LLMMessage]
+    temperature: float = 0.0
+    max_output_tokens: Optional[int] = None
+    response_format: Optional[Dict[str, Any]] = None
+    extra_options: Dict[str, Any] = field(default_factory=dict)
+
+
+@dataclass(slots=True)
+class ChatResponse:
+    """Normalized chat response container."""
+
+    message: LLMMessage
+    usage: Optional[Dict[str, Any]] = None
+    raw: Optional[Dict[str, Any]] = None
+
+
+@dataclass(slots=True)
+class IntentPrediction:
+    """Structured representation of an LLM intent prediction."""
 
     task_name: Optional[str]
     parameters: Dict[str, object]
@@ -25,41 +50,58 @@ class IntentPrediction:
 
 
 class LLMIntegrationError(RuntimeError):
-    """Raised when the LLM integration fails.
-
-    当调用 LLM 出现异常时抛出，用于向上层统一报错。
-    """
+    """Raised when the LLM integration fails."""
 
 
 class BaseLLMClient(ABC):
-    """Interface for natural-language intent interpretation.
-
-    抽象自然语言意图解析客户端，便于替换不同实现。
-    """
+    """Abstract interface for LLM powered helpers."""
 
     def __init__(self, logger: Optional[logging.Logger] = None) -> None:
         self.logger = logger or logging.getLogger("myworkflow.llm")
 
     @abstractmethod
+    def chat(self, request: ChatRequest) -> ChatResponse:
+        """Execute a chat style request and return the model response."""
+
     def predict_intent(self, text: str, tasks: Iterable[TaskSpec]) -> IntentPrediction:
         raise NotImplementedError
 
+    def summarize(
+        self,
+        text: str,
+        *,
+        instruction: str = "Summarize the following text.",
+        temperature: float = 0.2,
+    ) -> ChatResponse:
+        """Provide a concise summary using the LLM."""
+
+        request = ChatRequest(
+            messages=[
+                LLMMessage(role="system", content=instruction),
+                LLMMessage(role="user", content=text),
+            ],
+            temperature=temperature,
+        )
+        return self.chat(request)
+
 
 class RuleBasedLLMClient(BaseLLMClient):
-    """Fallback heuristics when no real LLM is configured.
+    """Fallback heuristics when no external LLM is configured."""
 
-    当无法使用真实 LLM 时，通过规则匹配提供基础意图解析能力。
-    """
+    def chat(self, request: ChatRequest) -> ChatResponse:
+        # Simply echo the last user message for deterministic behaviour.
+        user_messages = [m for m in request.messages if m.role == "user"]
+        content = user_messages[-1].content if user_messages else ""
+        return ChatResponse(message=LLMMessage(role="assistant", content=content))
 
     def predict_intent(self, text: str, tasks: Iterable[TaskSpec]) -> IntentPrediction:
         normalized = text.lower()
-        best_match = None
+        best_match: Optional[TaskSpec] = None
         best_confidence = 0.0
-        
-        # 常见的中文动词映射
+
         action_mappings = {
             "执行": ["run", "execute"],
-            "运行": ["run", "execute"], 
+            "运行": ["run", "execute"],
             "输出": ["echo", "print"],
             "显示": ["echo", "show", "display"],
             "打印": ["echo", "print"],
@@ -74,46 +116,37 @@ class RuleBasedLLMClient(BaseLLMClient):
             "请求": ["request", "http"],
             "检查": ["check"],
             "处理": ["process"],
-            "管理": ["mgmt", "manage"],
+            "管理": ["manage"],
             "信息": ["info"],
         }
-        
-        # 尝试匹配任务名称
+
         for task in tasks:
             confidence = 0.0
             task_name_lower = task.name.lower()
-            
-            # 直接匹配任务名
+
             if task_name_lower in normalized:
                 confidence = 0.8
-            
-            # 匹配任务名的别名（下划线替换为空格）
+
             alias = task.name.replace("_", " ").lower()
             if alias in normalized:
                 confidence = max(confidence, 0.7)
-            
-            # 匹配中文动词
-            for chinese_action, english_actions in action_mappings.items():
-                if chinese_action in normalized:
-                    for english_action in english_actions:
-                        if english_action in task_name_lower:
-                            confidence = max(confidence, 0.6)
-            
-            # 匹配任务描述中的关键词
+
+            for zh, actions in action_mappings.items():
+                if zh in normalized:
+                    if any(action in task_name_lower for action in actions):
+                        confidence = max(confidence, 0.6)
+
             description = getattr(task, "description", "").lower()
             if description:
-                # 简单的关键词匹配
-                common_words = ["echo", "shell", "file", "git", "http", "json", "csv", "text", "system", "process"]
-                for word in common_words:
+                for word in ("echo", "shell", "file", "git", "http", "json", "text", "system"):
                     if word in normalized and word in description:
                         confidence = max(confidence, 0.4)
-            
+
             if confidence > best_confidence:
                 best_confidence = confidence
                 best_match = task
-        
+
         if best_match and best_confidence > 0.3:
-            # 尝试提取参数
             parameters = self._extract_parameters(text, best_match)
             return IntentPrediction(
                 task_name=best_match.name,
@@ -121,70 +154,22 @@ class RuleBasedLLMClient(BaseLLMClient):
                 confidence=best_confidence,
                 raw_text=text,
             )
-        
+
         return IntentPrediction(task_name=None, parameters={}, confidence=0.0, raw_text=text)
-    
+
     def _extract_parameters(self, text: str, task: TaskSpec) -> Dict[str, object]:
-        """从文本中提取任务参数"""
-        parameters = {}
-        
-        # 获取任务的参数模型
-        if not hasattr(task, 'ParametersModel') or not task.ParametersModel:
+        parameters: Dict[str, object] = {}
+        if not hasattr(task, "ParametersModel") or task.ParametersModel is None:
             return parameters
-        
-        try:
-            fields = task.ParametersModel.model_fields
-            
-            # 针对不同参数类型进行提取
-            for field_name, field_info in fields.items():
-                if field_name == "text" and task.name == "echo":
-                    # 对于echo任务的text参数，提取引号内容或"输出"后的内容
-                    import re
-                    
-                    # 匹配引号内容
-                    quote_match = re.search(r'["\']([^"\']+)["\']', text)
-                    if quote_match:
-                        parameters["text"] = quote_match.group(1)
-                        continue
-                    
-                    # 匹配"输出"、"显示"、"打印"等关键词后的内容
-                    output_match = re.search(r'(?:输出|显示|打印|回显)\s*[:：]?\s*(.+)', text)
-                    if output_match:
-                        parameters["text"] = output_match.group(1).strip()
-                        continue
-                    
-                    # 如果没有特定模式，尝试提取最后的词语
-                    words = text.split()
-                    if len(words) > 1:
-                        parameters["text"] = words[-1]
-                
-                elif field_name == "url":
-                    # 提取URL
-                    import re
-                    url_pattern = r'https?://[^\s]+'
-                    url_match = re.search(url_pattern, text)
-                    if url_match:
-                        parameters["url"] = url_match.group(0)
-                
-                elif field_name == "path" or field_name == "destination":
-                    # 提取文件路径
-                    import re
-                    path_match = re.search(r'[./][^\s]*', text)
-                    if path_match:
-                        parameters[field_name] = path_match.group(0)
-        
-        except Exception:
-            # 如果参数提取失败，返回空字典
-            pass
-        
+
+        fields = task.ParametersModel.model_fields
+        if "text" in fields:
+            parameters["text"] = text
         return parameters
 
 
 class OpenAICompatibleLLMClient(BaseLLMClient):
-    """Minimal client for OpenAI-compatible chat completions APIs (e.g. DeepSeek).
-
-    兼容 OpenAI 风格的 Chat Completions 接口，支持配置 base_url 调用 DeepSeek 等服务。
-    """
+    """Minimal client for OpenAI-compatible chat completions APIs."""
 
     def __init__(
         self,
@@ -205,59 +190,22 @@ class OpenAICompatibleLLMClient(BaseLLMClient):
         self.base_url = base_url.rstrip("/")
         self.supports_response_format = supports_response_format
 
-    def predict_intent(self, text: str, tasks: Iterable[TaskSpec]) -> IntentPrediction:
-        # 构建更详细的任务模式，包含参数信息
-        task_schema = []
-        for task in tasks:
-            task_info = {
-                "name": task.name,
-                "description": getattr(task, "description", ""),
-            }
-            
-            # 添加参数模式信息
-            if hasattr(task, 'ParametersModel') and task.ParametersModel:
-                try:
-                    # 获取参数模型的字段信息
-                    fields = task.ParametersModel.model_fields
-                    parameters = {}
-                    for field_name, field_info in fields.items():
-                        parameters[field_name] = {
-                            "type": str(field_info.annotation).replace("typing.", ""),
-                            "description": field_info.description or "",
-                            "required": field_info.is_required(),
-                        }
-                    task_info["parameters"] = parameters
-                except Exception:
-                    # 如果获取参数信息失败，继续处理
-                    pass
-            
-            task_schema.append(task_info)
-        
-        system_prompt = (
-            "You are an intent classification assistant for a CLI orchestrator. "
-            "Analyze the user instruction and map it to one of the registered tasks. "
-            "Return a JSON object with 'task_name', 'parameters', and 'confidence' fields. "
-            "If no task matches, set task_name to null. "
-            "Pay attention to parameter names and types when extracting values from the instruction. "
-            "For example, if a task needs 'text' parameter, extract the relevant text content."
-        )
-        user_prompt = json.dumps(
-            {
-                "tasks": task_schema,
-                "instruction": text,
-            },
-            ensure_ascii=False,
-        )
-        payload = {
+    def chat(self, request: ChatRequest) -> ChatResponse:
+        payload: Dict[str, Any] = {
             "model": self.model,
             "messages": [
-                {"role": "system", "content": system_prompt},
-                {"role": "user", "content": user_prompt},
+                {"role": message.role, "content": message.content}
+                for message in request.messages
             ],
-            "temperature": 0.0,
+            "temperature": request.temperature,
         }
-        if self.supports_response_format:
-            payload["response_format"] = {"type": "json_object"}
+        if request.max_output_tokens is not None:
+            payload["max_tokens"] = request.max_output_tokens
+        if request.response_format and self.supports_response_format:
+            payload["response_format"] = request.response_format
+        if request.extra_options:
+            payload.update(request.extra_options)
+
         try:
             response = httpx.post(
                 f"{self.base_url}/chat/completions",
@@ -270,27 +218,68 @@ class OpenAICompatibleLLMClient(BaseLLMClient):
             )
             response.raise_for_status()
         except httpx.HTTPStatusError as exc:
-            self.logger.warning("LLM request failed with status %s: %s", exc.response.status_code, exc.response.text)
-            return IntentPrediction(task_name=None, parameters={}, confidence=0.0, raw_text=str(exc))
+            raise LLMIntegrationError(
+                f"LLM request failed with status {exc.response.status_code}: {exc.response.text}"
+            ) from exc
         except httpx.HTTPError as exc:
-            self.logger.warning("LLM request failed: %s", exc)
-            return IntentPrediction(task_name=None, parameters={}, confidence=0.0, raw_text=str(exc))
+            raise LLMIntegrationError(f"LLM request failed: {exc}") from exc
 
         data = response.json()
-        try:
-            content = data["choices"][0]["message"]["content"]
-            structured = json.loads(content)
-        except Exception as exc:  # noqa: BLE001 - structured parsing can fail for multiple reasons
-            self.logger.exception("Failed to parse LLM response: %s", data)
-            return IntentPrediction(task_name=None, parameters={}, confidence=0.0, raw_text=str(data))
+        message_data = data.get("choices", [{}])[0].get("message", {})
+        message = LLMMessage(
+            role=message_data.get("role", "assistant"),
+            content=message_data.get("content", ""),
+        )
+        usage = data.get("usage")
+        return ChatResponse(message=message, usage=usage, raw=data)
 
-        prediction = IntentPrediction(
+    def predict_intent(self, text: str, tasks: Iterable[TaskSpec]) -> IntentPrediction:
+        task_schema: List[Dict[str, Any]] = []
+        for task in tasks:
+            info: Dict[str, Any] = {
+                "name": task.name,
+                "description": getattr(task, "description", ""),
+            }
+            if hasattr(task, "ParametersModel") and task.ParametersModel is not None:
+                parameters: Dict[str, Any] = {}
+                for name, field in task.ParametersModel.model_fields.items():
+                    parameters[name] = {
+                        "type": str(field.annotation).replace("typing.", ""),
+                        "description": field.description or "",
+                        "required": field.is_required(),
+                    }
+                info["parameters"] = parameters
+            task_schema.append(info)
+
+        system_prompt = (
+            "You are an intent classification assistant for a CLI orchestrator. "
+            "Analyze the user instruction and map it to one of the registered tasks. "
+            "Return a JSON object with 'task_name', 'parameters', and 'confidence' fields. "
+            "If no task matches, set task_name to null."
+        )
+        user_content = json.dumps({"tasks": task_schema, "instruction": text}, ensure_ascii=False)
+        response = self.chat(
+            ChatRequest(
+                messages=[
+                    LLMMessage(role="system", content=system_prompt),
+                    LLMMessage(role="user", content=user_content),
+                ],
+                response_format={"type": "json_object"} if self.supports_response_format else None,
+            )
+        )
+
+        try:
+            structured = json.loads(response.message.content)
+        except json.JSONDecodeError:
+            self.logger.warning("Failed to parse LLM JSON response: %s", response.message.content)
+            return IntentPrediction(task_name=None, parameters={}, confidence=0.0, raw_text=response.message.content)
+
+        return IntentPrediction(
             task_name=structured.get("task_name"),
             parameters=structured.get("parameters", {}),
             confidence=float(structured.get("confidence", 0.0)),
-            raw_text=content,
+            raw_text=response.message.content,
         )
-        return prediction
 
 
 def build_llm_client(
@@ -300,15 +289,10 @@ def build_llm_client(
     base_url: str,
     logger: Optional[logging.Logger] = None,
 ) -> BaseLLMClient:
-    """Factory that returns an appropriate LLM client.
-
-    根据是否提供 API Key 自动选择 OpenAI 兼容客户端或规则回退逻辑。
-    """
+    """Factory that returns an appropriate LLM client."""
 
     if api_key:
-        supports_response_format = "openai.com" in base_url
-        if "deepseek" in base_url:
-            supports_response_format = False
+        supports_response_format = "openai.com" in base_url and "deepseek" not in base_url
         return OpenAICompatibleLLMClient(
             api_key=api_key,
             model=model,
@@ -317,3 +301,16 @@ def build_llm_client(
             logger=logger,
         )
     return RuleBasedLLMClient(logger=logger)
+
+
+__all__ = [
+    "BaseLLMClient",
+    "ChatRequest",
+    "ChatResponse",
+    "IntentPrediction",
+    "LLMIntegrationError",
+    "LLMMessage",
+    "OpenAICompatibleLLMClient",
+    "RuleBasedLLMClient",
+    "build_llm_client",
+]
