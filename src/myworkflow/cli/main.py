@@ -3,8 +3,10 @@ from __future__ import annotations
 import json
 import logging
 import time
+from contextlib import contextmanager
+from difflib import get_close_matches
 from pathlib import Path
-from typing import Dict, List, Optional
+from typing import Dict, Iterator, List, Optional, Sequence
 
 import typer
 from pydantic import ValidationError
@@ -19,6 +21,7 @@ from ..core.workflow.initialization import (
     list_available_templates, get_template_info
 )
 from ..events.listener import EventListener, EventSpec
+from rich.console import Console
 
 app = typer.Typer(help="Integrated workflow CLI")
 app_task = typer.Typer(help="Work with individual tasks")
@@ -33,6 +36,7 @@ app_workflow_init = typer.Typer(help="Workflow template initialization")
 app.add_typer(app_workflow_init, name="workflow-init")
 
 _bootstrapper: Bootstrapper | None = None
+console = Console()
 
 
 def get_bootstrapper() -> Bootstrapper:
@@ -47,6 +51,54 @@ def get_bootstrapper() -> Bootstrapper:
     return _bootstrapper
 
 
+def _task_names() -> List[str]:
+    return sorted(task.name for task in get_bootstrapper().registry.tasks())
+
+
+def _workflow_names() -> List[str]:
+    return sorted(get_bootstrapper().workflow_registry.list_workflows())
+
+
+def _template_names() -> List[str]:
+    return sorted(list_available_templates())
+
+
+def task_name_autocomplete(_: typer.Context, __: List[str], incomplete: str) -> List[str]:
+    return [name for name in _task_names() if name.startswith(incomplete)]
+
+
+def workflow_name_autocomplete(_: typer.Context, __: List[str], incomplete: str) -> List[str]:
+    return [name for name in _workflow_names() if name.startswith(incomplete)]
+
+
+def template_name_autocomplete(_: typer.Context, __: List[str], incomplete: str) -> List[str]:
+    return [name for name in _template_names() if name.startswith(incomplete)]
+
+
+def _show_not_found(kind: str, value: str, choices: Sequence[str], hint: Optional[str] = None) -> None:
+    typer.secho(f"❌ 未找到{kind}: {value}", fg=typer.colors.RED)
+    matches = get_close_matches(value, choices, n=3, cutoff=0.45)
+    if matches:
+        typer.echo(f"💡 相近的{kind}: {', '.join(matches)}")
+    if hint:
+        typer.echo(hint)
+
+
+@contextmanager
+def track_status(message: str) -> Iterator[None]:
+    start = time.perf_counter()
+    try:
+        with console.status(f"[bold cyan]{message}[/bold cyan]", spinner="dots"):
+            yield
+    except Exception:
+        elapsed = time.perf_counter() - start
+        console.print(f"[red]✖[/red] {message} 失败（{elapsed:.2f}s）")
+        raise
+    else:
+        elapsed = time.perf_counter() - start
+        console.print(f"[green]✔[/green] {message} 完成，用时 {elapsed:.2f}s")
+
+
 def parse_key_value_pairs(pairs: List[str]) -> Dict[str, object]:
     """Convert CLI key=value inputs to a dictionary.
 
@@ -56,8 +108,12 @@ def parse_key_value_pairs(pairs: List[str]) -> Dict[str, object]:
     result: Dict[str, object] = {}
     for pair in pairs:
         if "=" not in pair:
-            raise typer.BadParameter(f"Invalid key=value pair: {pair}")
+            raise typer.BadParameter(
+                f"参数 '{pair}' 缺少 '=' 分隔符，格式应为 key=value，可使用 JSON 作为值"
+            )
         key, value = pair.split("=", 1)
+        if not key:
+            raise typer.BadParameter("参数名不能为空，请使用 name=value 的形式")
         try:
             result[key] = json.loads(value)
         except json.JSONDecodeError:
@@ -97,8 +153,17 @@ def list_tasks() -> None:
 
 @app_task.command("run")
 def run_task(
-    name: str = typer.Argument(..., help="Name of the task to execute"),
-    param: List[str] = typer.Option([], "--param", "-p", help="Task parameters as key=value (JSON supported)"),
+    name: str = typer.Argument(
+        ...,
+        help="Name of the task to execute",
+        autocompletion=task_name_autocomplete,
+    ),
+    param: List[str] = typer.Option(
+        [],
+        "--param",
+        "-p",
+        help="Task parameters as key=value (JSON supported)",
+    ),
 ) -> None:
     """Run a task by name with optional JSON parameters.
 
@@ -106,16 +171,33 @@ def run_task(
     """
 
     bs = get_bootstrapper()
-    context = bs.build_context()
-    params = parse_key_value_pairs(param)
+    available = _task_names()
+    if name not in available:
+        _show_not_found("任务", name, available, "使用 `myworkflow task list` 查看可用任务")
+        raise typer.Exit(code=1)
+
     try:
-        result = bs.registry.get(name)(context, **params)
-    except KeyError as exc:
-        typer.secho(str(exc), fg=typer.colors.RED)
-        raise typer.Exit(code=1) from exc
-    except ValidationError as exc:
-        typer.secho(f"Parameter validation failed: {exc}", fg=typer.colors.RED)
+        params = parse_key_value_pairs(param)
+    except typer.BadParameter as exc:
+        typer.secho(f"参数解析失败: {exc}", fg=typer.colors.RED)
         raise typer.Exit(code=2) from exc
+
+    context = bs.build_context()
+    result: TaskExecutionResult
+    try:
+        with track_status(f"执行任务 '{name}'"):
+            task_spec = bs.registry.get(name)
+            result = task_spec(context, **params)
+    except ValidationError as exc:
+        typer.secho("参数验证失败:", fg=typer.colors.RED)
+        for error in exc.errors():
+            field = error.get("loc", ["unknown"])[0]
+            typer.echo(f"  • {field}: {error.get('msg', 'validation error')}")
+        raise typer.Exit(code=2) from exc
+    except Exception as exc:  # noqa: BLE001
+        typer.secho(f"任务执行失败: {exc}", fg=typer.colors.RED)
+        raise typer.Exit(code=1) from exc
+
     render_result(result)
 
 
@@ -159,18 +241,15 @@ def interpret(
     
     context = bs.build_context()
     try:
-        # 获取任务规范
         task_spec = bs.registry.get(prediction.task_name)
-        
-        # 验证参数并执行任务
-        if hasattr(task_spec, 'ParametersModel') and task_spec.ParametersModel:
-            # 使用参数模型验证参数
-            validated_params = task_spec.ParametersModel(**prediction.parameters)
-            result = task_spec.run(context, validated_params)
-        else:
-            # 直接调用任务函数
-            result = task_spec(context, **prediction.parameters)
-            
+
+        with track_status(f"执行预测任务 '{prediction.task_name}'"):
+            if hasattr(task_spec, "ParametersModel") and task_spec.ParametersModel:
+                validated_params = task_spec.ParametersModel(**prediction.parameters)
+                result = task_spec.run(context, validated_params)
+            else:
+                result = task_spec(context, **prediction.parameters)
+
     except ValidationError as exc:
         typer.secho(f"❌ 参数验证失败:", fg=typer.colors.RED)
         for error in exc.errors():
@@ -201,7 +280,11 @@ def interpret(
 
 @app_workflow.command("run")
 def run_workflow(
-    tasks: List[str] = typer.Argument(..., help="Sequence of tasks to run"),
+    tasks: List[str] = typer.Argument(
+        ...,
+        help="Sequence of tasks to run",
+        autocompletion=task_name_autocomplete,
+    ),
     parameters_file: Path = typer.Option(None, "--parameters", help="JSON file with per-task parameters"),
 ) -> None:
     """Run a sequential workflow defined via CLI arguments.
@@ -213,6 +296,12 @@ def run_workflow(
         typer.secho("No tasks provided", fg=typer.colors.RED)
         raise typer.Exit(code=4)
     bs = get_bootstrapper()
+    available = _task_names()
+    for task_name in tasks:
+        if task_name not in available:
+            _show_not_found("任务", task_name, available, "使用 `myworkflow task list` 查看可用任务")
+            raise typer.Exit(code=1)
+
     steps: Dict[str, WorkflowStep] = {}
     for idx, task_name in enumerate(tasks):
         next_steps = [tasks[idx + 1]] if idx + 1 < len(tasks) else []
@@ -224,7 +313,8 @@ def run_workflow(
         except json.JSONDecodeError as exc:
             typer.secho(f"Failed to parse parameters file: {exc}", fg=typer.colors.RED)
             raise typer.Exit(code=5) from exc
-    result = bs.run_workflow(steps, entry=tasks[0], parameters=parameters)
+    with track_status("执行临时工作流"):
+        result = bs.run_workflow(steps, entry=tasks[0], parameters=parameters)
     typer.echo(json.dumps(result, indent=2, default=str, ensure_ascii=False))
 
 
@@ -249,7 +339,11 @@ def list_workflows() -> None:
 
 @app_workflow.command("info")
 def workflow_info(
-    name: str = typer.Argument(..., help="Workflow name")
+    name: str = typer.Argument(
+        ...,
+        help="Workflow name",
+        autocompletion=workflow_name_autocomplete,
+    )
 ) -> None:
     """Show detailed information about a workflow.
 
@@ -276,13 +370,17 @@ def workflow_info(
                 typer.echo(f"    Next: {', '.join(step_config.next_steps)}")
         
     except KeyError:
-        typer.secho(f"Workflow '{name}' not found", fg=typer.colors.RED)
+        _show_not_found("工作流", name, _workflow_names(), "使用 `myworkflow workflow list` 查看全部工作流")
         raise typer.Exit(code=1)
 
 
 @app_workflow.command("run-by-name")
 def run_workflow_by_name(
-    name: str = typer.Argument(..., help="Workflow name to run")
+    name: str = typer.Argument(
+        ...,
+        help="Workflow name to run",
+        autocompletion=workflow_name_autocomplete,
+    )
 ) -> None:
     """Run a workflow by its registered name.
 
@@ -290,10 +388,11 @@ def run_workflow_by_name(
     """
     bs = get_bootstrapper()
     try:
-        result = bs.run_workflow_by_name(name)
+        with track_status(f"执行工作流 '{name}'"):
+            result = bs.run_workflow_by_name(name)
         typer.echo(json.dumps(result, indent=2, default=str, ensure_ascii=False))
     except KeyError:
-        typer.secho(f"Workflow '{name}' not found", fg=typer.colors.RED)
+        _show_not_found("工作流", name, _workflow_names(), "使用 `myworkflow workflow list` 查看全部工作流")
         raise typer.Exit(code=1)
     except Exception as exc:
         typer.secho(f"Workflow execution failed: {exc}", fg=typer.colors.RED)
@@ -451,16 +550,17 @@ def list_workflow_tasks() -> None:
 
 @app_workflow_init.command("template-info")
 def show_template_info(
-    template_name: str = typer.Argument(..., help="模板名称")
+    template_name: str = typer.Argument(
+        ...,
+        help="模板名称",
+        autocompletion=template_name_autocomplete,
+    )
 ) -> None:
     """显示指定模板的详细信息。"""
     template_info = get_template_info(template_name)
     
     if not template_info:
-        typer.echo(f"❌ 未找到模板: {template_name}")
-        available = list_available_templates()
-        if available:
-            typer.echo(f"可用模板: {', '.join(available)}")
+        _show_not_found("模板", template_name, _template_names(), "使用 `myworkflow workflow-init list-templates` 查看可用模板")
         raise typer.Exit(1)
     
     typer.echo(f"📋 模板信息: {template_name}")
@@ -485,7 +585,13 @@ def show_template_info(
 
 @app_workflow_init.command("init")
 def init_workflow_template(
-    template: Optional[str] = typer.Option(None, "--template", "-t", help="预定义模板名称"),
+    template: Optional[str] = typer.Option(
+        None,
+        "--template",
+        "-t",
+        help="预定义模板名称",
+        autocompletion=template_name_autocomplete,
+    ),
     name: Optional[str] = typer.Option(None, "--name", "-n", help="工作流名称"),
     tasks: Optional[str] = typer.Option(None, "--tasks", help="自定义任务列表（逗号分隔）"),
     description: str = typer.Option("", "--description", "-d", help="工作流描述"),
@@ -512,25 +618,36 @@ def init_workflow_template(
         raise typer.Exit(1)
     
     try:
+        if template and template not in _template_names():
+            _show_not_found("模板", template, _template_names(), "使用 `myworkflow workflow-init list-templates` 查看可用模板")
+            raise typer.Exit(1)
+
         if template:
             # 使用预定义模板
-            result = init_workflow(
-                workflow_dir=output_dir,
-                template=template,
-                name=name,
-                force=force
-            )
+            with track_status(f"应用模板 '{template}'"):
+                result = init_workflow(
+                    workflow_dir=output_dir,
+                    template=template,
+                    name=name,
+                    force=force
+                )
         else:
             # 创建自定义工作流
             task_list = [task.strip() for task in tasks.split(',')]
-            result = init_workflow(
-                workflow_dir=output_dir,
-                name=name,
-                tasks=task_list,
-                description=description,
-                force=force
-            )
-        
+            available_tasks = _task_names()
+            for task_name in task_list:
+                if task_name and task_name not in available_tasks:
+                    _show_not_found("任务", task_name, available_tasks, "使用 `myworkflow task list` 查看可用任务")
+                    raise typer.Exit(1)
+            with track_status(f"创建工作流 '{name}'"):
+                result = init_workflow(
+                    workflow_dir=output_dir,
+                    name=name,
+                    tasks=task_list,
+                    description=description,
+                    force=force
+                )
+
         # 显示结果
         for workflow_name, info in result.items():
             if info['created']:
