@@ -137,8 +137,8 @@ def multi_branch_git_log_task(context: TaskContext, params: MultiBranchGitLogPar
         # 确保输出目录存在
         params.output_directory.mkdir(parents=True, exist_ok=True)
         
-        # 获取远程分支列表
-        branches_cmd = ["git", "branch", "-r", "--no-merged"]
+        # 获取分支列表 - 先尝试远程分支，如果没有则使用本地分支
+        branches_cmd = ["git", "branch", "-r"]
         branches_result = subprocess.run(
             branches_cmd,
             cwd=params.repository_path,
@@ -147,14 +147,29 @@ def multi_branch_git_log_task(context: TaskContext, params: MultiBranchGitLogPar
             check=True
         )
         
-        # 解析分支列表
+        # 解析远程分支列表
         branches = _parse_remote_branches(branches_result.stdout, params.remote_name)
+        
+        # 如果没有远程分支，尝试获取本地分支
+        if not branches:
+            local_branches_cmd = ["git", "branch"]
+            local_branches_result = subprocess.run(
+                local_branches_cmd,
+                cwd=params.repository_path,
+                capture_output=True,
+                text=True,
+                check=True
+            )
+            branches = _parse_local_branches(local_branches_result.stdout)
         
         if not branches:
             return TaskExecutionResult(
                 success=False,
-                message=f"No remote branches found for {params.remote_name}",
-                data={"branches_output": branches_result.stdout}
+                message=f"No branches found (remote: {params.remote_name}, local branches also checked)",
+                data={
+                    "remote_branches_output": branches_result.stdout,
+                    "local_branches_output": local_branches_result.stdout if 'local_branches_result' in locals() else ""
+                }
             )
         
         processed_branches = []
@@ -163,11 +178,20 @@ def multi_branch_git_log_task(context: TaskContext, params: MultiBranchGitLogPar
         # 为每个分支生成日志
         for branch in branches:
             try:
-                # 构建 git log 命令
-                log_cmd = ["git", "log", f"{params.remote_name}/{branch}"]
+                # 构建 git log 命令 - 对于本地分支，不使用remote_name前缀
+                if branch in branches and f"{params.remote_name}/" not in branch:
+                    # 这是本地分支
+                    log_cmd = ["git", "log", branch]
+                else:
+                    # 这是远程分支
+                    log_cmd = ["git", "log", f"{params.remote_name}/{branch}"]
                 
                 # 添加格式参数
-                log_cmd.extend([f"--{params.format.value}"])
+                if params.format != GitLogFormat.CUSTOM:
+                    log_cmd.extend([f"--pretty={params.format.value}"])
+                else:
+                    if hasattr(params, 'custom_format') and params.custom_format:
+                        log_cmd.extend([f"--pretty=format:{params.custom_format}"])
                 
                 # 添加过滤参数
                 if params.author:
@@ -188,9 +212,9 @@ def multi_branch_git_log_task(context: TaskContext, params: MultiBranchGitLogPar
                     check=True
                 )
                 
-                # 生成文件名
+                # 生成文件名 - 直接使用分支名作为文件名
                 safe_branch_name = _sanitize_filename(branch)
-                output_file = params.output_directory / f"{safe_branch_name}_log.md"
+                output_file = params.output_directory / f"{safe_branch_name}.md"
                 
                 # 生成 Markdown 内容
                 content = _generate_markdown_content(branch, log_result.stdout, params)
@@ -281,6 +305,28 @@ def _parse_remote_branches(branches_output: str, remote_name: str) -> List[str]:
         if line.startswith(f"{remote_name}/"):
             branch_name = line[len(f"{remote_name}/"):]
             branches.append(branch_name)
+    
+    return branches
+
+
+def _parse_local_branches(branches_output: str) -> List[str]:
+    """解析本地分支列表"""
+    branches = []
+    
+    for line in branches_output.strip().split('\n'):
+        line = line.strip()
+        if not line:
+            continue
+        
+        # 移除当前分支的 * 标记
+        if line.startswith('* '):
+            line = line[2:]
+        
+        # 跳过 HEAD 分支
+        if line == 'HEAD':
+            continue
+            
+        branches.append(line)
     
     return branches
 

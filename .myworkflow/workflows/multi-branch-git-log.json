@@ -1,18 +1,18 @@
 {
   "name": "multi_branch_git_log",
   "version": "1.0.0",
-  "description": "多分支Git日志分析和桌面通知",
+  "description": "多分支Git日志分析和桌面通知 - 专门分析luca的提交记录",
   "author": "MyWorkflow",
-  "tags": ["git", "analysis", "notification", "multi-branch"],
+  "tags": ["git", "analysis", "notification", "multi-branch", "luca"],
   "entry_step": "multi_branch_git_log",
   "steps": {
     "multi_branch_git_log": {
       "task_name": "multi_branch_git_log",
       "next_steps": ["desktop_notification"],
-      "description": "分析多个分支的Git日志并生成报告",
+      "description": "分析多个分支中luca的Git日志并生成报告",
       "parameters": {
-        "author": "luca",
-        "output_directory": "/tmp/git-analysis",
+        "author": "LucaZou",
+        "output_directory": "/home/luca/project/myworkflow/docs/luca",
         "remote_name": "origin",
         "format": "medium",
         "include_stats": true
@@ -25,8 +25,8 @@
       "next_steps": [],
       "description": "发送Git分析完成的桌面通知",
       "parameters": {
-        "title": "Git 分析完成",
-        "message": "多分支Git日志分析已完成，结果保存在 /tmp/git-analysis",
+        "title": "luca Git 日志分析完成",
+        "message": "多分支Git日志分析已完成，luca的提交记录保存在 /home/luca/project/myworkflow/docs/luca",
         "timeout": 8000,
         "urgency": "normal"
       }
@@ -35,8 +35,8 @@
   "timeout": 120.0,
   "environment": {},
   "variables": {
-    "author": "luca",
-    "output_directory": "/tmp/git-analysis",
+    "author": "LucaZou",
+    "output_directory": "/home/luca/project/myworkflow/docs/luca",
     "analysis_format": "detailed"
   },
   "created_at": "2024-01-20T10:00:00Z",
